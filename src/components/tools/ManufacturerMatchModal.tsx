@@ -5,7 +5,7 @@ import { ProjectileSpec } from '../../types/projectile';
 import { PropellantSpec, ManufacturerReferenceLoad } from '../../types/propellant';
 import { SimulationResult } from '../../types/ballistics';
 import { reverseSolveBaFromTarget, matchManufacturerReferenceLoads, CalibrationResult } from '../../utils/reverseSolveEngine';
-import { formatPressure, formatVelocity, formatWeight } from '../../utils/formatters';
+import { formatBrandName, formatPressure, formatVelocity, formatWeight } from '../../utils/formatters';
 
 interface ManufacturerMatchModalProps {
   isOpen: boolean;
@@ -139,7 +139,7 @@ export const ManufacturerMatchModal: React.FC<ManufacturerMatchModalProps> = ({
             </div>
             <div style={{ textAlign: 'right' }}>
               <span style={{ color: 'var(--text-muted)' }}>Propellant: </span>
-              <strong style={{ color: 'var(--accent-cyan)' }}>{propellant.manufacturer} {propellant.name}</strong>
+              <strong style={{ color: 'var(--accent-cyan)' }}>{formatBrandName(propellant.manufacturer, propellant.name)}</strong>
               <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
                 Base Ba: {propellant.burn_rate_ba} &bull; VMD: {propellant.vmd_cc_gr ?? '0.0662'} cc/gr
               </div>

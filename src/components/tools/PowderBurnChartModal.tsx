@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { X, Search, Flame, Check, ArrowUpDown } from 'lucide-react';
 import { PropellantSpec } from '../../types/propellant';
+import { formatBrandName } from '../../utils/formatters';
 
 interface PowderBurnChartModalProps {
   isOpen: boolean;
@@ -22,15 +23,19 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedPropellantId, setSelectedPropellantId] = useState<string>(activePropellant.id);
 
-  // Sort propellants by burn_chart_ranking or Ba
+  // Sort propellants strictly by descending burn_rate_ba with contiguous display rank 1..N
   const sortedPropellants = useMemo(() => {
     return [...propellants].sort((a, b) => {
-      const rankA = a.burn_chart_ranking || 999;
-      const rankB = b.burn_chart_ranking || 999;
-      if (rankA !== rankB) return rankA - rankB;
-      return b.burn_rate_ba - a.burn_rate_ba;
+      if (b.burn_rate_ba !== a.burn_rate_ba) return b.burn_rate_ba - a.burn_rate_ba;
+      return `${a.manufacturer} ${a.name}`.localeCompare(`${b.manufacturer} ${b.name}`);
     });
   }, [propellants]);
+
+  const rankById = useMemo(() => {
+    const map = new Map<string, number>();
+    sortedPropellants.forEach((p, idx) => map.set(p.id, idx + 1));
+    return map;
+  }, [sortedPropellants]);
 
   // Available brands
   const brands = useMemo(() => {
@@ -59,12 +64,12 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
       }
       if (brandFilter !== 'all' && p.manufacturer !== brandFilter) return false;
       if (categoryFilter !== 'all') {
-        const cat = getBurnCategory(p.burn_chart_ranking || 999);
+        const cat = getBurnCategory(rankById.get(p.id) || 999);
         if (cat !== categoryFilter) return false;
       }
       return true;
     });
-  }, [sortedPropellants, searchTerm, brandFilter, categoryFilter]);
+  }, [sortedPropellants, rankById, searchTerm, brandFilter, categoryFilter]);
 
   const inspectedPropellant = useMemo(() => {
     return propellants.find(p => p.id === selectedPropellantId) || filteredPropellants[0] || propellants[0];
@@ -186,7 +191,7 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
                 {filteredPropellants.map((p) => {
                   const isSelected = p.id === inspectedPropellant.id;
                   const isCurrentActive = p.id === activePropellant.id;
-                  const rank = p.burn_chart_ranking || 999;
+                  const rank = rankById.get(p.id) || 999;
                   const category = getBurnCategory(rank);
 
                   return (
@@ -256,7 +261,7 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
             <div style={{ marginBottom: '14px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--accent-cyan)', fontWeight: 700 }}>
-                  Rank #{inspectedPropellant.burn_chart_ranking || 999}
+                  Rank #{rankById.get(inspectedPropellant.id) || 999}
                 </span>
                 <span style={{
                   fontSize: '9px',
@@ -271,7 +276,7 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
                 </span>
               </div>
               <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '3px' }}>
-                {inspectedPropellant.manufacturer} {inspectedPropellant.name}
+                {formatBrandName(inspectedPropellant.manufacturer, inspectedPropellant.name)}
               </div>
             </div>
 
@@ -334,10 +339,10 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', width: '26px' }}>
-                          #{sub.burn_chart_ranking || 999}
+                          #{rankById.get(sub.id) || 999}
                         </span>
                         <span style={{ fontWeight: isCurrent ? 700 : 500, color: isCurrent ? 'var(--accent-cyan)' : 'var(--text-primary)' }}>
-                          {sub.manufacturer} {sub.name}
+                          {formatBrandName(sub.manufacturer, sub.name)}
                         </span>
                       </div>
                       <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
@@ -349,25 +354,19 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
               </div>
             </div>
 
-            {/* Apply Button */}
-            <div style={{ marginTop: '16px' }}>
+            {/* Actions */}
+            <div style={{ marginTop: '16px', display: 'flex', gap: '8px' }}>
               <button
+                type="button"
                 onClick={() => handleApply(inspectedPropellant)}
-                className="btn-primary"
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className="btn btn-primary"
+                style={{ flex: 1 }}
               >
                 <Check size={15} />
                 <span>Load into Workbench</span>
+              </button>
+              <button type="button" onClick={onClose} className="btn btn-secondary">
+                Close
               </button>
             </div>
           </div>

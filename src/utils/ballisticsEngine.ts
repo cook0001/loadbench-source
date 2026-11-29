@@ -105,10 +105,6 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
     Number.isFinite(propellant.heat_of_explosion_j_g) && propellant.heat_of_explosion_j_g > 500
       ? propellant.heat_of_explosion_j_g
       : 3750;
-  const gamma =
-    Number.isFinite(propellant.ratio_specific_heats) && propellant.ratio_specific_heats > 1.05
-      ? propellant.ratio_specific_heats
-      : 1.235;
   const covolumeM3Kg =
     (Number.isFinite(propellant.co_volume_cm3_g) && propellant.co_volume_cm3_g > 0
       ? propellant.co_volume_cm3_g
@@ -134,11 +130,13 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   const chargeMassG = safeChargeGr / 15.4323584;
   const chargeMassKg = chargeMassG / 1000;
 
-  // 1 gr H2O at standard reference ~0.06479891 cm^3
+  // 1 gr H2O at standard reference ~0.06479891 cm^3; boat-tail bases displace less volume than flat bases
   const grossCaseVolCm3 = safeOverflowGrH2O * 0.06479891;
   const seatingDepthCm = safeSeatingIn * 2.54;
   const bulletRadiusCm = (safeBulletDiaIn * 2.54) / 2;
-  const seatedBulletVolCm3 = Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * 0.95;
+  const baseDisplacementFactor = projectile.base_type === 'boat_tail' ? 0.86 : 0.95;
+  const seatedBulletVolCm3 =
+    Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * baseDisplacementFactor;
   const usableChamberVolCm3 = Math.max(0.1, grossCaseVolCm3 - seatedBulletVolCm3);
   const usableChamberVolM3 = usableChamberVolCm3 * 1e-6;
 
@@ -161,6 +159,9 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   const effectiveBa = baseBa * Math.max(0.2, 1 + baOffsetPct / 100) * tempShiftFactor;
 
   const forceConstantJKg = safeForceJG * 1000;
+  const qexJKg = safeQexJG * 1000;
+  // Exact Resal/Noble-Abel ratio (gamma_th - 1 = f / Q_ex) preserves both closed-bomb impetus f and total energy Q_ex
+  const gammaThMinus1 = Math.min(0.4, Math.max(0.15, forceConstantJKg / qexJKg));
   const solidDensityKgM3 = safeSolidDensity * 1000;
   const adiabaticFlameTempK = Math.min(3600, Math.max(2100, safeQexJG * 0.72));
 
@@ -176,24 +177,30 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   const progressivityZ1 =
     Number.isFinite(propellant.progressivity_z1) && propellant.progressivity_z1 > 0
       ? propellant.progressivity_z1
-      : 0.8;
+      : 0.85;
 
   const getFormFunction = (fracBurnt: number): number => {
     switch (propellant.grain_geometry) {
       case 'tubular':
         return 1.0;
       case 'progressive_7perf':
-        return fracBurnt < progressivityZ1 ? 1.0 + 0.3 * fracBurnt : 0.8;
+        return fracBurnt < progressivityZ1 ? 1.0 + 0.45 * fracBurnt : 0.75;
       case 'spherical':
         return 1.15 * (1.0 - 0.2 * fracBurnt);
       case 'flake':
-        return 0.95 * (1.0 - 0.4 * fracBurnt);
+        return 0.95 * (1.0 - 0.35 * fracBurnt);
       default:
         return 1.0;
     }
   };
 
-  const evaluateState = (posM: number, velMs: number, burntFrac: number, started: boolean) => {
+  const evaluateState = (
+    posM: number,
+    velMs: number,
+    burntFrac: number,
+    frictionWorkJ: number,
+    started: boolean
+  ) => {
     const zClamped = Math.min(1.0, Math.max(0.0, burntFrac));
     const massBurntKg = chargeMassKg * zClamped;
     const unburntSolidVolM3 = (chargeMassKg - massBurntKg) / solidDensityKgM3;
@@ -204,37 +211,49 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
     );
 
     const effectiveMassKg = bulletMassKg + lagrangeFactor * massBurntKg;
-    const totalChemEnergyJ = massBurntKg * (forceConstantJKg / (gamma - 1));
+    const totalChemEnergyJ = massBurntKg * qexJKg;
     const kineticEnergyJ = 0.5 * effectiveMassKg * velMs * velMs;
-    const heatLossJ = heatLossFraction * kineticEnergyJ;
-    const netGasEnergyJ = Math.max(10, totalChemEnergyJ - kineticEnergyJ - heatLossJ);
+    // Barrel thermal heat transfer grows with physical bore wall exposure (characteristic length ~0.15 m)
+    const wallExposure = 1 - Math.exp(-posM / 0.15);
+    const heatLossJ = heatLossFraction * totalChemEnergyJ * wallExposure;
+    const netGasEnergyJ = Math.max(10, totalChemEnergyJ - kineticEnergyJ - frictionWorkJ - heatLossJ);
 
-    const pressurePa = Math.max(1e5, ((gamma - 1) * netGasEnergyJ) / freeGasVolM3);
-    const pBar = pressurePa / 1e5;
+    const meanPressurePa = Math.max(1e5, (gammaThMinus1 * netGasEnergyJ) / freeGasVolM3);
+    // Pidduck-Kent / Lagrange breech-to-mean chamber pressure gradient
+    const chargeToBulletRatio = massBurntKg / bulletMassKg;
+    const breechPressurePa =
+      meanPressurePa *
+      ((1 + 0.5 * chargeToBulletRatio) / (1 + lagrangeFactor * chargeToBulletRatio));
+    const pBarMean = meanPressurePa / 1e5;
 
     const dzDt =
       zClamped < 1.0
-        ? effectiveBa * Math.pow(Math.max(1, pBar), alpha) * getFormFunction(zClamped)
+        ? effectiveBa * Math.pow(Math.max(1, pBarMean), alpha) * getFormFunction(zClamped)
         : 0;
 
     let netForceN = 0;
     let dvDt = 0;
-    const moving = started || pressurePa >= p0Pa || posM > 0;
+    let dFrictionWorkDt = 0;
+    const moving = started || meanPressurePa >= p0Pa || posM > 0;
     if (moving) {
-      const frictionPa = posM < 0.015 ? p0Pa * 0.5 : 80e5;
-      netForceN = Math.max(0, (pressurePa - frictionPa) * boreAreaM2);
+      // Initial rifling engraving resistance over ~12 mm, then ~30 bar steady bore sliding friction
+      const frictionPa = posM < 0.012 ? p0Pa * 0.45 : 30e5;
+      netForceN = Math.max(0, (meanPressurePa - frictionPa) * boreAreaM2);
       dvDt = netForceN / effectiveMassKg;
+      dFrictionWorkDt = frictionPa * boreAreaM2 * velMs;
     }
 
-    const energyRatio = totalChemEnergyJ > 10 ? Math.min(1.0, Math.max(0.25, netGasEnergyJ / totalChemEnergyJ)) : 0.3;
+    const energyRatio =
+      totalChemEnergyJ > 10 ? Math.min(1.0, Math.max(0.25, netGasEnergyJ / totalChemEnergyJ)) : 0.3;
     const gasTempK = adiabaticFlameTempK * energyRatio;
 
     return {
-      pressurePa,
-      pBar,
+      pressurePa: breechPressurePa,
+      pBar: breechPressurePa / 1e5,
       dxDt: moving ? velMs : 0,
       dvDt,
       dzDt,
+      dFrictionWorkDt,
       accelMs2: dvDt,
       gasTempK,
       moving,
@@ -245,6 +264,7 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   let x = 0;
   let v = 0;
   let z = Math.min(0.1, 0.008 * primerBrisance);
+  let wFric = 0;
   let hasStarted = false;
 
   let maxPressurePa = 0;
@@ -261,7 +281,7 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   while (x < barrelLengthM && stepCount < maxSteps) {
     stepCount++;
 
-    const s1 = evaluateState(x, v, z, hasStarted);
+    const s1 = evaluateState(x, v, z, wFric, hasStarted);
     if (s1.moving) hasStarted = true;
     lastPressurePa = s1.pressurePa;
 
@@ -275,29 +295,35 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
       x + 0.5 * dt * s1.dxDt,
       v + 0.5 * dt * s1.dvDt,
       Math.min(1, z + 0.5 * dt * s1.dzDt),
+      wFric + 0.5 * dt * s1.dFrictionWorkDt,
       hasStarted
     );
     const s3 = evaluateState(
       x + 0.5 * dt * s2.dxDt,
       v + 0.5 * dt * s2.dvDt,
       Math.min(1, z + 0.5 * dt * s2.dzDt),
+      wFric + 0.5 * dt * s2.dFrictionWorkDt,
       hasStarted
     );
     const s4 = evaluateState(
       x + dt * s3.dxDt,
       v + dt * s3.dvDt,
       Math.min(1, z + dt * s3.dzDt),
+      wFric + dt * s3.dFrictionWorkDt,
       hasStarted
     );
 
     const prevX = x;
     const prevV = v;
     const prevZ = z;
+    const prevWFric = wFric;
     const prevT = t;
 
     const nextX = x + (dt / 6) * (s1.dxDt + 2 * s2.dxDt + 2 * s3.dxDt + s4.dxDt);
     const nextV = v + (dt / 6) * (s1.dvDt + 2 * s2.dvDt + 2 * s3.dvDt + s4.dvDt);
     const nextZ = Math.min(1.0, z + (dt / 6) * (s1.dzDt + 2 * s2.dzDt + 2 * s3.dzDt + s4.dzDt));
+    const nextWFric =
+      wFric + (dt / 6) * (s1.dFrictionWorkDt + 2 * s2.dFrictionWorkDt + 2 * s3.dFrictionWorkDt + s4.dFrictionWorkDt);
     const nextT = t + dt;
 
     if (nextX >= barrelLengthM && nextX > prevX) {
@@ -306,8 +332,9 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
       x = barrelLengthM;
       v = prevV + frac * (nextV - prevV);
       z = Math.min(1.0, prevZ + frac * (nextZ - prevZ));
+      wFric = prevWFric + frac * (nextWFric - prevWFric);
       t = prevT + frac * dt;
-      const exitState = evaluateState(x, v, z, hasStarted);
+      const exitState = evaluateState(x, v, z, wFric, hasStarted);
       lastPressurePa = exitState.pressurePa;
       if (exitState.pressurePa > maxPressurePa) {
         maxPressurePa = exitState.pressurePa;
@@ -332,6 +359,7 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
     x = nextX;
     v = nextV;
     z = nextZ;
+    wFric = nextWFric;
     t = nextT;
 
     if (stepCount % sampleInterval === 0) {

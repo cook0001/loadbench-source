@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Sparkles, Check } from 'lucide-react';
 import { PropellantSpec } from '../../types/propellant';
+import { formatBrandName } from '../../utils/formatters';
 
 interface ChronoTruingModalProps {
   isOpen: boolean;
@@ -67,7 +68,7 @@ export const ChronoTruingModal: React.FC<ChronoTruingModalProps> = ({
           }}>
             <div>
               <div style={{ fontSize: '10px', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Active Propellant</div>
-              <div style={{ fontSize: '13px', fontWeight: 700 }}>{propellant.manufacturer} {propellant.name}</div>
+              <div style={{ fontSize: '13px', fontWeight: 700 }}>{formatBrandName(propellant.manufacturer, propellant.name)}</div>
               <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
                 Baseline Ba: {propellant.burn_rate_ba}
               </div>

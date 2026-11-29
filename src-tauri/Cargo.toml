@@ -1,6 +1,6 @@
 [package]
 name = "loadbench"
-version = "1.2.0"
+version = "1.2.1"
 description = "Desktop interior ballistics simulation and load analysis workbench"
 authors = ["Daniel Cook"]
 license = "BSD-3-Clause"

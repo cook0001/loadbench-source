@@ -4,6 +4,18 @@ All notable changes to LoadBench are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-11-29
+
+### Fixed
+- Corrected the Resal / Noble-Abel energy balance in `src/utils/ballisticsEngine.ts` by computing chemical energy from `massBurntKg * qexJKg` with matching `gammaThMinus1 = forceConstantJKg / qexJKg`, progressive bore-wall thermal heat loss, tracked RK4 bore friction work, Pidduck-Kent/Lagrange breech pressure gradient, boat-tail seating displacement (`0.86`), and updated 7-perf/flake form functions.
+- Removed the redundant copper density multiplier in `src/utils/stabilityEngine.ts` and raised the monolithic copper optimal stability threshold to `Sg >= 1.5`.
+- Updated `cup_thickness_in` to `0.027` across all 18 standard Large Rifle Primers in `src/data/primers.json`, eliminating false thin-cup warnings on `.308 Winchester` and `6.5 Creedmoor`.
+- Recalibrated fast-pistol and ultra-slow `.50 BMG` `burn_rate_ba` values and normalized `burn_chart_ranking` to contiguous `1..181` strictly sorted by descending `burn_rate_ba` in `src/data/propellants.json`.
+- Corrected catalog dimensions and SAAMI limits in `src/data/cartridges.json` for `7.5x55mm Swiss` (`0.308"` bore/groove), `9mm Luger / 9x19mm Parabellum (NATO)` (35,000 psi MAP, 13.3 gr H2O), `.45 ACP` (26.2 gr H2O), `.308 Winchester` (exact 62,000 psi MAP), and `6.5 Creedmoor` (exact 62,000 psi MAP).
+- Fixed responsive desktop layout at `1100x720` in `src/App.css` so navbar controls stay on a uniform `28px` single row, diagnostics remain `4x2` down to `960px`, `BallisticsChart` and its barrel graphic do not clip above the status bar, and status bar timing never wraps.
+- Wired `stabilityResult` into `DiagnosticsDeck.tsx` for accurate 4-state stability classification, added `Escape` dismissal for `Navbar.tsx` dropdowns, selected representative median projectiles, twist rates, and propellants on cartridge switch/reset in `src/App.tsx`, prevented duplicate brand prefixes with `formatBrandName` across 8 tool/report modals, and added strict `burn_rate_ba` sorting and a footer Close button to `PowderBurnChartModal.tsx`.
+- Added published rifle, handgun, and `.50 BMG` accuracy benchmarks plus primer/propellant/cartridge catalog integrity assertions to the Vitest suite.
+
 ## [1.2.0] - 2026-11-28
 
 ### Changed

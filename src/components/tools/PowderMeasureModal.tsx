@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Layers, Check } from 'lucide-react';
 import { PropellantSpec } from '../../types/propellant';
+import { formatBrandName } from '../../utils/formatters';
 
 interface PowderMeasureModalProps {
   isOpen: boolean;
@@ -80,7 +81,7 @@ export const PowderMeasureModal: React.FC<PowderMeasureModalProps> = ({
                 Active Propellant
               </span>
               <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                {propellant.manufacturer} {propellant.name}
+                {formatBrandName(propellant.manufacturer, propellant.name)}
               </div>
               <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
                 Geometry: {propellant.grain_geometry || 'Extruded'} • Bulk: {propellant.bulk_density_g_cm3} g/cm³

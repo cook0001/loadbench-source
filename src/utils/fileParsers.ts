@@ -445,7 +445,7 @@ export function exportLoadRecipeJSON(load: ExportRecipeInput): string {
     {
       $schema: RECIPE_SCHEMA_URL,
       format: 'loadbench_recipe',
-      version: '1.2.0',
+      version: '1.2.1',
       timestamp: now,
       metadata: {
         recipe_title: load.metadata?.recipe_title || `${load.cartridge.name} - ${load.projectile.weight_grains}gr ${load.projectile.name}`,

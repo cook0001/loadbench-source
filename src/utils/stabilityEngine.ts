@@ -22,8 +22,9 @@ export interface StabilityResult {
 }
 
 /**
- * Don Miller (ARL) gyroscopic stability formula with velocity, atmospheric density,
- * and optional monolithic copper specific-gravity correction.
+ * Don Miller (ARL) gyroscopic stability formula with velocity and atmospheric density
+ * corrections. Monolithic copper bullets are inherently accounted for by their actual
+ * physical length l in the l(1 + l^2) denominator, and use a stricter 1.5 optimal threshold.
  */
 export function calculateGyroscopicStability(input: StabilityInput): StabilityResult {
   const {
@@ -47,9 +48,7 @@ export function calculateGyroscopicStability(input: StabilityInput): StabilityRe
   const tCal = twist / d;
 
   const denom = tCal * tCal * Math.pow(d, 3) * lCal * (1 + lCal * lCal);
-  // Monolithic copper (SG ~8.96) has lower sectional density than lead-core jacketed (SG ~10.9)
-  const materialFactor = isMonolithic ? 8.96 / 10.9 : 1.0;
-  const sgBase = ((30 * m) / denom) * materialFactor;
+  const sgBase = (30 * m) / denom;
 
   const velFactor = Math.pow(v / 2800, 1 / 3);
   const tempK = (temperatureF + 459.67) / (59 + 459.67);
@@ -59,11 +58,12 @@ export function calculateGyroscopicStability(input: StabilityInput): StabilityRe
   const rawSg = sgBase * velFactor * atmoFactor;
   const sg = Number(Math.max(0.1, rawSg).toFixed(2));
 
-  const minTwistInches = Number((twist * Math.sqrt(sg / 1.4)).toFixed(1));
+  const optimalMinSg = isMonolithic ? 1.5 : 1.4;
+  const minTwistInches = Number((twist * Math.sqrt(sg / optimalMinSg)).toFixed(1));
   const optimalTwistInches = Number((twist * Math.sqrt(sg / 1.75)).toFixed(1));
 
   let classification: StabilityClassification = 'optimal';
-  let statusLabel = 'Optimal Match Stability (1.4 - 2.2)';
+  let statusLabel = `Optimal Match Stability (${optimalMinSg.toFixed(1)} - 2.2)`;
   let statusColor = 'var(--status-safe)';
   let bcRetentionPct = 100;
 
@@ -72,14 +72,14 @@ export function calculateGyroscopicStability(input: StabilityInput): StabilityRe
     statusLabel = 'Unstable (Tumbling / Keyholing)';
     statusColor = 'var(--status-danger)';
     bcRetentionPct = Math.round(sg * 70);
-  } else if (sg < 1.4) {
+  } else if (sg < optimalMinSg) {
     classification = 'marginal';
     statusLabel = 'Marginally Stable (Hunting Acceptable)';
     statusColor = 'var(--status-caution)';
-    bcRetentionPct = Math.round(100 - (1.4 - sg) * 25);
+    bcRetentionPct = Math.round(100 - (optimalMinSg - sg) * 25);
   } else if (sg <= 2.2) {
     classification = 'optimal';
-    statusLabel = 'Optimal Match Stability (1.4 - 2.2)';
+    statusLabel = `Optimal Match Stability (${optimalMinSg.toFixed(1)} - 2.2)`;
     statusColor = 'var(--status-safe)';
     bcRetentionPct = 100;
   } else {

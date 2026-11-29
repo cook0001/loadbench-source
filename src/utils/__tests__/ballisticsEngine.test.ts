@@ -52,7 +52,7 @@ describe('ballisticsEngine (RK4 interior ballistics)', () => {
       cartridge: lowMapCartridge,
       projectile: b65,
       propellant: p65,
-      chargeGrains: 41.5,
+      chargeGrains: 44.0,
       barrelLengthInches: 24,
       seatingDepthInches: b65.default_seating_depth_in,
       shotStartPressureBar: b65.shot_start_pressure_bar,
@@ -72,7 +72,7 @@ describe('ballisticsEngine (RK4 interior ballistics)', () => {
       cartridge: tunedCartridge,
       projectile: b65,
       propellant: p65,
-      chargeGrains: 41.5,
+      chargeGrains: 44.0,
       barrelLengthInches: 24,
       seatingDepthInches: b65.default_seating_depth_in,
       shotStartPressureBar: b65.shot_start_pressure_bar,
@@ -83,7 +83,7 @@ describe('ballisticsEngine (RK4 interior ballistics)', () => {
       cartridge: tunedCartridge,
       projectile: b65,
       propellant: p65,
-      chargeGrains: 41.5,
+      chargeGrains: 44.0,
       barrelLengthInches: 24,
       seatingDepthInches: b65.default_seating_depth_in,
       shotStartPressureBar: b65.shot_start_pressure_bar,
@@ -181,11 +181,90 @@ describe('ballisticsEngine (RK4 interior ballistics)', () => {
     expect(Math.abs(cal.velocityDeltaFps)).toBeLessThanOrEqual(5);
   });
 
-  it('uses official SAAMI MAP values for .223 Rem, .308 Win, 6.5 CM, and .38 Special (+P)', () => {
+  it('uses official SAAMI MAP values and maintains catalog integrity across primers, propellants, and cartridges', () => {
     const mapById = new Map(cartridges.map((c) => [c.id, c]));
     expect(mapById.get('223_rem')?.max_pressure_psi).toBe(55000);
     expect(mapById.get('308_win')?.max_pressure_psi).toBe(62000);
     expect(mapById.get('65_creedmoor')?.max_pressure_psi).toBe(62000);
     expect(mapById.get('38_special')?.max_pressure_psi).toBe(18500);
+    expect(mapById.get('9mm_parabellum')?.max_pressure_psi).toBe(35000);
+    expect(mapById.get('9mm_parabellum')?.name.toLowerCase()).toContain('luger');
+    expect(mapById.get('75x55_swiss')?.bullet_diameter_in).toBe(0.308);
+
+    // All standard large-rifle primers must use realistic LRP cup thickness (>= 0.025")
+    const lrpPrimers = primers.filter((p) => p.pocket_size === 'large_rifle');
+    expect(lrpPrimers.length).toBeGreaterThan(20);
+    for (const pr of lrpPrimers) {
+      expect(pr.cup_thickness_in).toBeGreaterThanOrEqual(0.025);
+    }
+
+    // Burn chart rankings must be contiguous 1..N and monotonic with descending burn_rate_ba
+    const ranked = [...propellants].sort((a, b) => (a.burn_chart_ranking ?? 999) - (b.burn_chart_ranking ?? 999));
+    ranked.forEach((p, idx) => {
+      expect(p.burn_chart_ranking).toBe(idx + 1);
+      if (idx > 0) {
+        expect(p.burn_rate_ba).toBeLessThanOrEqual(ranked[idx - 1].burn_rate_ba);
+      }
+    });
+  });
+
+  it('tracks published reloading manual benchmarks across rifle, handgun, and .50 BMG loads', () => {
+    const runBenchmark = (
+      cartId: string,
+      cal: number,
+      wt: number,
+      projHint: string,
+      propHint: string,
+      chargeGr: number,
+      bblIn: number,
+      coalIn: number
+    ) => {
+      const cart = cartridges.find((c) => c.id === cartId)!;
+      const proj =
+        projectiles.find(
+          (b) =>
+            Math.abs(b.caliber_in - cal) <= 0.002 &&
+            Math.abs(b.weight_grains - wt) <= 2 &&
+            b.name.toLowerCase().includes(projHint.toLowerCase())
+        ) || projectiles.find((b) => Math.abs(b.caliber_in - cal) <= 0.002 && Math.abs(b.weight_grains - wt) <= 2)!;
+      const prop =
+        propellants.find((p) => p.name.toLowerCase() === propHint.toLowerCase()) ||
+        propellants.find((p) => p.name.toLowerCase().includes(propHint.toLowerCase()))!;
+      const primer = primers.find((p) => p.id === cart.default_primer_id) || primers[0];
+      const seating = Math.max(0.08, cart.case_length_in + proj.length_in - coalIn);
+      return simulateInteriorBallistics({
+        cartridge: { ...cart, coal_in: coalIn },
+        projectile: proj,
+        propellant: prop,
+        primer,
+        chargeGrains: chargeGr,
+        barrelLengthInches: bblIn,
+        seatingDepthInches: seating,
+        shotStartPressureBar: proj.shot_start_pressure_bar,
+      });
+    };
+
+    const r308 = runBenchmark('308_win', 0.308, 168, 'MatchKing', 'Varget', 44.0, 24, 2.8);
+    expect(r308.muzzle_velocity_fps).toBeGreaterThan(2550);
+    expect(r308.muzzle_velocity_fps).toBeLessThan(2800);
+    expect(r308.max_pressure_psi).toBeGreaterThan(50000);
+    expect(r308.max_pressure_psi).toBeLessThan(63000);
+
+    const r65 = runBenchmark('65_creedmoor', 0.264, 140, 'ELD', 'H4350', 41.5, 24, 2.82);
+    expect(r65.muzzle_velocity_fps).toBeGreaterThan(2600);
+    expect(r65.muzzle_velocity_fps).toBeLessThan(2820);
+    expect(r65.max_pressure_psi).toBeGreaterThan(50000);
+    expect(r65.max_pressure_psi).toBeLessThan(63000);
+
+    const r9mm = runBenchmark('9mm_parabellum', 0.355, 115, 'XTP', 'Titegroup', 4.5, 4, 1.125);
+    expect(r9mm.muzzle_velocity_fps).toBeGreaterThan(1020);
+    expect(r9mm.muzzle_velocity_fps).toBeLessThan(1240);
+    expect(r9mm.propellant_burnt_pct).toBeGreaterThan(95);
+
+    const r50 = runBenchmark('50_bmg', 0.51, 750, 'A-MAX', 'H50BMG', 225.0, 36, 5.45);
+    expect(r50.muzzle_velocity_fps).toBeGreaterThan(2550);
+    expect(r50.muzzle_velocity_fps).toBeLessThan(2900);
+    expect(r50.max_pressure_psi).toBeGreaterThan(44000);
+    expect(r50.max_pressure_psi).toBeLessThan(58000);
   });
 });

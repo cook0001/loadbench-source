@@ -12,6 +12,7 @@ import {
   formatEnergy,
   formatWeight,
   formatLength,
+  formatBrandName,
 } from '../../utils/formatters';
 import { escapeHtml, exportLoadRecipeJSON } from '../../utils/fileParsers';
 
@@ -136,10 +137,8 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       if (printWin) {
         const cartName = escapeHtml(cartridge.name);
         const cartStd = escapeHtml(cartridge.standard);
-        const projMfg = escapeHtml(projectile.manufacturer);
-        const projName = escapeHtml(projectile.name);
-        const propMfg = escapeHtml(propellant.manufacturer);
-        const propName = escapeHtml(propellant.name);
+        const projLabel = escapeHtml(formatBrandName(projectile.manufacturer, projectile.name));
+        const propLabel = escapeHtml(formatBrandName(propellant.manufacturer, propellant.name));
         const mapStr = escapeHtml(formatPressure(cartridge.max_pressure_bar, isMetric, pressureUnit));
         const velStr = escapeHtml(formatVelocity(result.muzzle_velocity_fps, isMetric));
         const pressStr = escapeHtml(formatPressure(result.max_pressure_bar, isMetric, pressureUnit));
@@ -183,14 +182,14 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     <div class="grid">
       <div class="box">
         <div class="box-title">PROJECTILE</div>
-        <div><strong>${projMfg} ${projName}</strong></div>
+        <div><strong>${projLabel}</strong></div>
         <div>Weight: ${wtStr}</div>
         <div>Seating Depth: ${seatStr}</div>
         <div>G1 BC: ${projectile.bc_g1 ?? 'N/A'}${projectile.bc_g7 ? ` | G7 BC: ${projectile.bc_g7}` : ''}</div>
       </div>
       <div class="box">
         <div class="box-title">PROPELLANT</div>
-        <div><strong>${propMfg} ${propName}</strong></div>
+        <div><strong>${propLabel}</strong></div>
         <div>Charge Weight: <strong>${chgStr}</strong></div>
         <div>Loading Density: ${result.loading_density_pct}%</div>
         <div>Propellant Burnt: ${result.propellant_burnt_pct.toFixed(1)}%</div>
@@ -244,7 +243,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
               <div className="report-spec-col">
                 <div className="micro-label">PROJECTILE</div>
                 <div className="spec-strong">
-                  {projectile.manufacturer} {projectile.name}
+                  {formatBrandName(projectile.manufacturer, projectile.name)}
                 </div>
                 <div>Weight: {formatWeight(projectile.weight_grains, 1, isMetric)}</div>
                 <div>Seating Depth: {formatLength(seatingDepth, 3, isMetric)}</div>
@@ -252,7 +251,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
               <div className="report-spec-col">
                 <div className="micro-label">PROPELLANT</div>
                 <div className="spec-strong">
-                  {propellant.manufacturer} {propellant.name}
+                  {formatBrandName(propellant.manufacturer, propellant.name)}
                 </div>
                 <div>
                   Charge: <strong>{formatWeight(chargeGrains, 1, isMetric)}</strong>

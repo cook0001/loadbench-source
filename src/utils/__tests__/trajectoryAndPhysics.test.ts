@@ -122,8 +122,20 @@ describe('recoilEngine, stabilityEngine, cbtoEngine, and caseCapacityEngine', ()
     expect(braked.recoilVelocityFps).toBeGreaterThan(bulletOnlyVel);
   });
 
-  it('adjusts Don Miller stability for monolithic copper and atmosphere', () => {
-    const lead = calculateGyroscopicStability({
+  it('computes exact Don Miller stability without double-penalizing monolithics and raises optimal Sg threshold to 1.5 for copper', () => {
+    // Classic reference: .308 175gr SMK (L=1.24") in 1:10" at 2600 fps -> Miller Sg = 2.40
+    const smk175 = calculateGyroscopicStability({
+      bulletWeightGrains: 175,
+      bulletLengthInches: 1.24,
+      bulletDiameterInches: 0.308,
+      barrelTwistInches: 10,
+      muzzleVelocityFps: 2600,
+    });
+    expect(smk175.sg).toBeCloseTo(2.4, 1);
+    expect(smk175.classification).toBe('over_stabilized');
+
+    // Longer monolithic bullet of equal weight has lower Sg through length l and stricter 1.5 optimal threshold
+    const lead140 = calculateGyroscopicStability({
       bulletWeightGrains: 140,
       bulletLengthInches: 1.38,
       bulletDiameterInches: 0.264,
@@ -131,7 +143,7 @@ describe('recoilEngine, stabilityEngine, cbtoEngine, and caseCapacityEngine', ()
       muzzleVelocityFps: 2700,
       isMonolithic: false,
     });
-    const mono = calculateGyroscopicStability({
+    const monoSameDims = calculateGyroscopicStability({
       bulletWeightGrains: 140,
       bulletLengthInches: 1.38,
       bulletDiameterInches: 0.264,
@@ -139,7 +151,8 @@ describe('recoilEngine, stabilityEngine, cbtoEngine, and caseCapacityEngine', ()
       muzzleVelocityFps: 2700,
       isMonolithic: true,
     });
-    expect(mono.sg).toBeLessThan(lead.sg);
+    expect(monoSameDims.sg).toBe(lead140.sg);
+    expect(monoSameDims.minTwistInches).toBeLessThan(lead140.minTwistInches);
   });
 
   it('updates bullet jump when seating depth changes relative to default seating depth', () => {

@@ -3,6 +3,7 @@ import { X, Layers, Compass, ExternalLink, Download, Check, FileText, Copy } fro
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { CartridgeSpec } from '../../types/cartridge';
 import { ProjectileSpec } from '../../types/projectile';
+import { formatBrandName } from '../../utils/formatters';
 import { PropellantSpec } from '../../types/propellant';
 import { PrimerSpec } from '../../types/primer';
 import { SimulationResult } from '../../types/ballistics';
@@ -74,10 +75,10 @@ export const EcosystemModal: React.FC<EcosystemModalProps> = ({
     bullet_manufacturer: projectile.manufacturer,
     grain: projectile.weight_grains,
     projectile: projectile.name,
-    powder: `${propellant.manufacturer} ${propellant.name}`,
+    powder: formatBrandName(propellant.manufacturer, propellant.name),
     powderCharge: chargeGrains,
     primer_type: primer.pocket_size,
-    primer: `${primer.manufacturer} ${primer.name}`,
+    primer: formatBrandName(primer.manufacturer, primer.name),
     brass: 'Prepped Brass',
     oal: cartridge.coal_in || Number((cartridge.case_length_in + projectile.length_in - seatingDepthInches).toFixed(3)),
     notes: `LoadBench | Firearm: ${firearmName || 'Unspecified'} | MV: ${Math.round(result.muzzle_velocity_fps)} fps | Pmax: ${Math.round(result.max_pressure_psi)} psi (${result.max_pressure_bar} bar) | Barrel: ${barrelLengthInches}" | Seat: ${seatingDepthInches}"`,

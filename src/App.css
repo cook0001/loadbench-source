@@ -17,6 +17,12 @@
   min-height: 0;
 }
 
+@media (max-width: 1280px) {
+  .app-main {
+    grid-template-columns: 400px 1fr;
+  }
+}
+
 .left-panel {
   display: flex;
   flex-direction: column;
@@ -46,32 +52,41 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 14px;
+  padding: 5px 12px;
   background-color: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-color);
   -webkit-user-select: none;
   user-select: none;
-  gap: 12px;
+  gap: 10px;
   position: relative;
   z-index: 500;
+  min-height: 40px;
+  flex-shrink: 0;
 }
 
 .nav-left,
 .nav-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .nav-left {
-  gap: 10px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.nav-right {
+  flex-shrink: 1;
 }
 
 .nav-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-right: 6px;
+  gap: 7px;
+  margin-right: 4px;
+  flex-shrink: 0;
 }
 
 .nav-brand-text {
@@ -99,16 +114,19 @@
 }
 
 .nav-menu-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 9px;
+  height: 28px;
+  padding: 0 8px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
@@ -179,16 +197,25 @@
 }
 
 .nav-cartridge-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  height: 28px;
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  padding: 4px 10px;
+  padding: 0 9px;
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 310px;
+}
+
+.nav-cartridge-btn > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-cartridge-btn:hover {
@@ -199,19 +226,37 @@
   font-size: 10px;
   font-weight: 500;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .nav-tool-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 28px;
   background-color: transparent;
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  padding: 4px 9px;
+  padding: 0 8px;
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1260px) {
+  .nav-brand-sub {
+    display: none;
+  }
+
+  .nav-cartridge-btn {
+    max-width: 215px;
+  }
+
+  .nav-std-tag {
+    display: none;
+  }
 }
 
 .nav-tool-btn:hover {
@@ -243,8 +288,12 @@
 .status-group {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
+}
+
+.status-group:last-child {
+  flex-shrink: 0;
 }
 
 .status-item {
@@ -252,12 +301,15 @@
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .status-version,
 .status-muted {
   color: var(--text-muted);
   font-family: var(--font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .status-strong {
@@ -269,6 +321,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .status-update-pill {
@@ -635,9 +689,10 @@ select.input-field:focus {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  flex-shrink: 0;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 960px) {
   .diagnostics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -647,11 +702,12 @@ select.input-field:focus {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 6px;
-  padding: 9px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   text-align: left;
+  min-width: 0;
 }
 
 .diag-card-btn {
@@ -717,8 +773,8 @@ select.input-field:focus {
 /* Ballistics chart */
 .chart-panel {
   position: relative;
-  flex: 1;
-  min-height: 360px;
+  flex: 1 1 0;
+  min-height: 280px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 6px;

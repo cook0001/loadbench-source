@@ -19,7 +19,7 @@ import {
   parseLegacyProRecord,
   parseLegacyBulRecord,
 } from '../fileParsers';
-import { formatPressure, formatTemperature } from '../formatters';
+import { formatBrandName, formatPressure, formatTemperature } from '../formatters';
 
 const cartridges = cartridgesRaw as CartridgeSpec[];
 const projectiles = projectilesRaw as ProjectileSpec[];
@@ -144,6 +144,8 @@ describe('fileParsers and recipe round-trips', () => {
     expect(formatPressure(4000, false, 'bar')).toBe('4,000 bar');
     expect(formatTemperature(68, 'c')).toBe('20°C');
     expect(formatTemperature(68, 'f')).toBe('68°F');
+    expect(formatBrandName('Federal', 'Federal 210M Gold Medal Match')).toBe('Federal 210M Gold Medal Match');
+    expect(formatBrandName('Hodgdon', 'Varget')).toBe('Hodgdon Varget');
 
     const migrated = normalizeSettings({ unitSystem: 'metric', odeStepSizeInches: 0.01 });
     expect(migrated.isMetric).toBe(true);

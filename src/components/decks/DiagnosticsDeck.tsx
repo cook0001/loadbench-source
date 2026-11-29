@@ -2,6 +2,7 @@ import React from 'react';
 import { Gauge, Zap, Wind, Timer, Flame, Shield, Compass } from 'lucide-react';
 import { SimulationResult } from '../../types/ballistics';
 import { PressureUnit } from '../../types/settings';
+import { StabilityResult } from '../../utils/stabilityEngine';
 import {
   formatPressure,
   formatVelocity,
@@ -16,7 +17,7 @@ interface DiagnosticsDeckProps {
   pressureUnit: PressureUnit;
   recoilEnergyFtLbs?: number;
   recoilVelocityFps?: number;
-  stabilitySg?: number;
+  stability?: StabilityResult;
   onOpenRecoil?: () => void;
   onOpenTrajectory?: () => void;
 }
@@ -28,7 +29,7 @@ export const DiagnosticsDeck: React.FC<DiagnosticsDeckProps> = ({
   pressureUnit,
   recoilEnergyFtLbs,
   recoilVelocityFps,
-  stabilitySg,
+  stability,
   onOpenRecoil,
   onOpenTrajectory,
 }) => {
@@ -39,21 +40,23 @@ export const DiagnosticsDeck: React.FC<DiagnosticsDeckProps> = ({
         ? 'status-caution'
         : 'status-safe';
 
-  const stabilityTone =
-    stabilitySg === undefined
-      ? ''
-      : stabilitySg >= 1.4
-        ? 'status-safe-text'
-        : stabilitySg >= 1.0
+  const stabilityTone = !stability
+    ? ''
+    : stability.classification === 'optimal'
+      ? 'status-safe-text'
+      : stability.classification === 'over_stabilized'
+        ? 'accent-text'
+        : stability.classification === 'marginal'
           ? 'status-caution-text'
           : 'status-danger-text';
 
-  const stabilityLabel =
-    stabilitySg === undefined
-      ? 'Twist solver ready'
-      : stabilitySg >= 1.4
-        ? 'Optimal stability'
-        : stabilitySg >= 1.0
+  const stabilityLabel = !stability
+    ? 'Twist solver ready'
+    : stability.classification === 'optimal'
+      ? 'Optimal stability'
+      : stability.classification === 'over_stabilized'
+        ? 'Over-stabilized'
+        : stability.classification === 'marginal'
           ? 'Marginal stability'
           : 'Unstable (Tumbling)';
 
@@ -162,7 +165,7 @@ export const DiagnosticsDeck: React.FC<DiagnosticsDeckProps> = ({
           <Compass size={14} className={stabilityTone || 'muted-icon'} />
         </div>
         <div className={`diag-value ${stabilityTone}`}>
-          {stabilitySg !== undefined ? `Sg ${stabilitySg.toFixed(2)}` : '--'}
+          {stability !== undefined ? `Sg ${stability.sg.toFixed(2)}` : '--'}
         </div>
         <div className={`diag-sub ${stabilityTone}`}>{stabilityLabel}</div>
       </button>

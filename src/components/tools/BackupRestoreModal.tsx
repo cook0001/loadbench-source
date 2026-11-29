@@ -93,7 +93,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
     const backupPayload = {
       app: 'LoadBench',
-      version: '1.2.0',
+      version: '1.2.1',
       exportedAt: new Date().toISOString(),
       customCartridges,
       customPropellants,

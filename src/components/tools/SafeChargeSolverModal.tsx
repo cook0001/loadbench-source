@@ -27,7 +27,7 @@ import {
   solveChargeForFillRatio,
   SolvedLoadPoint,
 } from '../../utils/chargeSolverEngine';
-import { formatPressure, formatVelocity, formatWeight } from '../../utils/formatters';
+import { formatBrandName, formatPressure, formatVelocity, formatWeight } from '../../utils/formatters';
 
 interface SafeChargeSolverModalProps {
   isOpen: boolean;
@@ -151,7 +151,7 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                 </span>
               </div>
               <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                {cartridge.name} &bull; {projectile.weight_grains} gr {projectile.name} &bull; {propellant.manufacturer} {propellant.name}
+                {cartridge.name} &bull; {projectile.weight_grains} gr {projectile.name} &bull; {formatBrandName(propellant.manufacturer, propellant.name)}
               </span>
             </div>
           </div>

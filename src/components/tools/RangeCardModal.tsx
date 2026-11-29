@@ -17,6 +17,7 @@ import {
   fpsToMps,
   ftLbsToJoules,
   inchesToMm,
+  formatBrandName,
 } from '../../utils/formatters';
 
 interface RangeCardModalProps {
@@ -219,11 +220,11 @@ export const RangeCardModal: React.FC<RangeCardModalProps> = ({
                   <strong>Projectile:</strong> {formatWeight(projectile.weight_grains, 1, isMetric)} {projectile.name}
                 </div>
                 <div>
-                  <strong>Propellant:</strong> {propellant.manufacturer} {propellant.name} •{' '}
+                  <strong>Propellant:</strong> {formatBrandName(propellant.manufacturer, propellant.name)} •{' '}
                   <strong>{formatWeight(chargeGrains, 1, isMetric)}</strong>
                 </div>
                 <div>
-                  <strong>Primer:</strong> {primer.manufacturer} {primer.name} (Cup: {primer.cup_thickness_in}&quot;)
+                  <strong>Primer:</strong> {formatBrandName(primer.manufacturer, primer.name)} (Cup: {primer.cup_thickness_in}&quot;)
                 </div>
                 <div>
                   <strong>COAL:</strong> {formatLength(coal, 3, isMetric)} • <strong>Seat:</strong>{' '}

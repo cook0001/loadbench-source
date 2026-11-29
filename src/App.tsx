@@ -173,7 +173,7 @@ type ModalId =
   | 'powderMeasure'
   | 'saveProject';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
 function isHandgunCartridge(c: CartridgeSpec): boolean {
@@ -432,16 +432,64 @@ export const App: React.FC = () => {
     return Number(Math.max(0.5, Math.min(byPressure.chargeGrains, byFill.chargeGrains)).toFixed(1));
   };
 
+  const getDefaultTwistForCartridge = (c: CartridgeSpec): number => {
+    const d = c.bullet_diameter_in || 0.308;
+    if (isHandgunCartridge(c)) {
+      if (d >= 0.4) return 16.0;
+      return 10.0;
+    }
+    if (d <= 0.21) return 9.0;
+    if (d <= 0.27) return 8.0;
+    if (d <= 0.29) return 9.0;
+    if (d <= 0.34) return 10.0;
+    if (d < 0.49) return 14.0;
+    return 15.0;
+  };
+
+  const pickRepresentativeProjectile = (matches: ProjectileSpec[]): ProjectileSpec | undefined => {
+    if (matches.length === 0) return undefined;
+    const standard = matches.filter((p) => !isMonolithicProjectile(p));
+    const pool = standard.length > 0 ? standard : matches;
+    const sorted = [...pool].sort((a, b) => a.weight_grains - b.weight_grains);
+    return sorted[Math.floor(sorted.length / 2)];
+  };
+
   const pickSuitablePropellant = (c: CartridgeSpec, current: PropellantSpec): PropellantSpec => {
     const handgun = isHandgunCartridge(c);
-    if (handgun && current.burn_rate_ba < 0.9) {
+    if (handgun) {
+      const isMagnumRevolver = c.overflow_capacity_gr_h2o >= 22 && c.case_length_in >= 1.1;
+      if (isMagnumRevolver && (current.burn_rate_ba < 0.7 || current.burn_rate_ba > 1.3)) {
+        return (
+          propellants.find((p) => p.id === 'winchester_296') ||
+          propellants.find((p) => p.burn_rate_ba >= 0.8 && p.burn_rate_ba <= 1.0) ||
+          current
+        );
+      }
+      if (!isMagnumRevolver && current.burn_rate_ba < 1.2) {
+        return (
+          propellants.find((p) => p.id === 'hodgdon_titegroup') ||
+          propellants.find((p) => p.burn_rate_ba >= 2.0) ||
+          current
+        );
+      }
+      return current;
+    }
+
+    if (c.overflow_capacity_gr_h2o >= 140 && current.burn_rate_ba > 0.32) {
       return (
-        propellants.find((p) => p.id === 'hodgdon_titegroup') ||
-        propellants.find((p) => p.burn_rate_ba >= 1.2) ||
+        propellants.find((p) => p.id === 'hodgdon_h50bmg') ||
+        propellants.find((p) => p.burn_rate_ba <= 0.3) ||
         current
       );
     }
-    if (!handgun && current.burn_rate_ba > 1.0) {
+    if (c.overflow_capacity_gr_h2o >= 75 && c.overflow_capacity_gr_h2o < 140 && (current.burn_rate_ba > 0.48 || current.burn_rate_ba < 0.3)) {
+      return (
+        propellants.find((p) => p.id === 'hodgdon_h1000') ||
+        propellants.find((p) => p.id === 'hodgdon_h4350') ||
+        current
+      );
+    }
+    if (current.burn_rate_ba > 1.0 || current.burn_rate_ba < 0.32) {
       return (
         propellants.find((p) => p.id === 'hodgdon_varget') ||
         propellants.find((p) => p.id === 'hodgdon_h4350') ||
@@ -456,6 +504,9 @@ export const App: React.FC = () => {
     setCartridge(newCartridge);
     const nextBarrel = newCartridge.default_barrel_length_in || 24;
     setBarrelLength(nextBarrel);
+    if (!preserveCharge) {
+      setBarrelTwistInches(getDefaultTwistForCartridge(newCartridge));
+    }
 
     const pocket = newCartridge.default_primer_pocket || 'large_rifle';
     setSelectedPrimerPocket(pocket);
@@ -465,13 +516,15 @@ export const App: React.FC = () => {
       primers[0];
     setSelectedPrimer(matchingPrimer);
 
-    // Prefer exact caliber match (<= 0.002") before looser fallback so .38 Special doesn't match 9mm
-    const exactProj = projectiles.find(
+    // Prefer exact caliber matches (<= 0.002") and pick a representative median-weight projectile
+    const exactMatches = projectiles.filter(
       (p) => Math.abs(p.caliber_in - newCartridge.bullet_diameter_in) <= 0.002
     );
-    const closeProj =
-      exactProj ||
-      projectiles.find((p) => Math.abs(p.caliber_in - newCartridge.bullet_diameter_in) <= 0.005);
+    const looseMatches =
+      exactMatches.length > 0
+        ? exactMatches
+        : projectiles.filter((p) => Math.abs(p.caliber_in - newCartridge.bullet_diameter_in) <= 0.005);
+    const closeProj = pickRepresentativeProjectile(looseMatches);
     const nextProj = closeProj || projectile;
     const nextSeat = closeProj ? closeProj.default_seating_depth_in : seatingDepth;
     if (closeProj) {
@@ -502,9 +555,10 @@ export const App: React.FC = () => {
     const grossCaseCm3 = cartridge.overflow_capacity_gr_h2o * 0.06479891;
     const seatingDepthCm = seatingDepth * 2.54;
     const bulletRadiusCm = (cartridge.bullet_diameter_in * 2.54) / 2;
-    const seatedBulletVolCm3 = Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * 0.95;
+    const baseFactor = projectile.base_type === 'boat_tail' ? 0.86 : 0.95;
+    const seatedBulletVolCm3 = Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * baseFactor;
     return Math.max(0.1, grossCaseCm3 - seatedBulletVolCm3);
-  }, [cartridge, seatingDepth]);
+  }, [cartridge, seatingDepth, projectile.base_type]);
 
   const { simulationResult, solveTimeMs } = useMemo(() => {
     const start = performance.now();
@@ -680,7 +734,7 @@ export const App: React.FC = () => {
     setChargeGrains(safeCharge);
     setBarrelLength(cartridge.default_barrel_length_in);
     setSeatingDepth(projectile.default_seating_depth_in);
-    setBarrelTwistInches(8.0);
+    setBarrelTwistInches(getDefaultTwistForCartridge(cartridge));
     setPowderTemperatureF(70);
     setIsTouchingLands(false);
     setBaOffsetPct(0);
@@ -1097,7 +1151,7 @@ export const App: React.FC = () => {
             pressureUnit={settings.pressureUnit}
             recoilEnergyFtLbs={recoilResult.recoilEnergyFtLbs}
             recoilVelocityFps={recoilResult.recoilVelocityFps}
-            stabilitySg={stabilityResult.sg}
+            stability={stabilityResult}
             onOpenRecoil={() => setActiveModal('recoil')}
             onOpenTrajectory={() => setActiveModal('trajectory')}
           />

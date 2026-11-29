@@ -60,7 +60,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
         <div className="modal-header">
           <div className="modal-title">
             <Scale size={16} className="accent-icon" />
-            <span>LoadBench v1.2.0 — License &amp; Safety Advisory</span>
+            <span>LoadBench v1.2.1 — License &amp; Safety Advisory</span>
           </div>
           <button type="button" onClick={onClose} className="btn-icon" aria-label="Close license modal">
             <X size={16} />

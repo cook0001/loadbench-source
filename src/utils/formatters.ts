@@ -140,3 +140,14 @@ export function formatTemperature(tempF: number, temperatureUnit: TemperatureUni
   }
   return `${Math.round(tempF)}°F`;
 }
+
+export function formatBrandName(manufacturer: string | undefined, name: string): string {
+  const cleanName = (name || '').trim();
+  const cleanBrand = (manufacturer || '').trim();
+  if (!cleanBrand) return cleanName;
+  if (!cleanName) return cleanBrand;
+  if (cleanName.toLowerCase().startsWith(cleanBrand.toLowerCase())) {
+    return cleanName;
+  }
+  return `${cleanBrand} ${cleanName}`;
+}
