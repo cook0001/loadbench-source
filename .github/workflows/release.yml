@@ -10,6 +10,11 @@ on:
         description: 'Release Tag Name (e.g. v1.2.0)'
         required: false
         type: string
+      finalize_only:
+        description: 'Skip builds and only re-run Linux GPG signing, RPM updater signature refresh, and SHA256SUMS'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -21,6 +26,7 @@ concurrency:
 jobs:
   pre-release-qc:
     name: Pre-Release Gate
+    if: ${{ inputs.finalize_only != true }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -79,6 +85,7 @@ jobs:
   release:
     name: Build Installer (${{ matrix.platform }})
     needs: [pre-release-qc]
+    if: ${{ inputs.finalize_only != true }}
     permissions:
       contents: write
     strategy:
@@ -353,13 +360,23 @@ jobs:
 
   sign-and-checksum:
     name: GPG Sign Linux Releases & Publish SHA256 Checksums
-    needs: [release]
+    needs: [pre-release-qc, release]
+    if: ${{ always() && (inputs.finalize_only == true || (needs.pre-release-qc.result == 'success' && needs.release.result == 'success')) }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
 
       - name: Install GPG and RPM signing tools
         run: |
@@ -376,9 +393,16 @@ jobs:
           RAW_LAUNCHPAD_GPG_KEY: ${{ secrets.LAUNCHPAD_GPG_KEY }}
           RAW_LAUNCHPAD_GPG_PASSPHRASE: ${{ secrets.LAUNCHPAD_GPG_PASSPHRASE }}
           RAW_GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           shopt -s nullglob
+
+          if [[ ! "$TAG_NAME" =~ ^v ]]; then
+            echo "::error::Invalid release tag '$TAG_NAME' (expected a tag starting with 'v')."
+            exit 1
+          fi
 
           GPG_KEY="${RAW_GPG_PRIVATE_KEY:-${RAW_LAUNCHPAD_GPG_KEY:-}}"
           GPG_PASS="${RAW_GPG_PASSPHRASE:-${RAW_LAUNCHPAD_GPG_PASSPHRASE:-}}"
@@ -442,14 +466,47 @@ jobs:
             mkdir -p "$RUNNER_TEMP/rpmdb"
             rpm --dbpath "$RUNNER_TEMP/rpmdb" --import loadbench-signing-key.asc
             for rpm_file in "${RPM_FILES[@]}"; do
-              rpmsign --addsign \
-                --define "_signature gpg" \
-                --define "__gpg $GPG_WRAPPER" \
-                --define "_gpg_name $KEY_ID" \
-                --define "_gpg_digest_algo sha256" \
-                "$rpm_file"
-              rpm --dbpath "$RUNNER_TEMP/rpmdb" --checksig "$rpm_file" | tee /dev/stderr | grep -q "digests signatures OK"
-              gh release upload "$TAG_NAME" "$rpm_file" --clobber
+              if rpm --dbpath "$RUNNER_TEMP/rpmdb" --checksig "$rpm_file" 2>/dev/null | grep -q "digests signatures OK"; then
+                echo "RPM header already validly GPG-signed: $rpm_file"
+              else
+                rpmsign --addsign \
+                  --define "_signature gpg" \
+                  --define "__gpg $GPG_WRAPPER" \
+                  --define "_gpg_name $KEY_ID" \
+                  --define "_gpg_digest_algo sha256" \
+                  "$rpm_file"
+                rpm --dbpath "$RUNNER_TEMP/rpmdb" --checksig "$rpm_file" | tee /dev/stderr | grep -q "digests signatures OK"
+                gh release upload "$TAG_NAME" "$rpm_file" --clobber
+              fi
+
+              if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+                APP_VERSION="${TAG_NAME#v}"
+                if [ -f latest.json ]; then
+                  APP_VERSION="$(node -p "JSON.parse(require('fs').readFileSync('latest.json', 'utf8')).version || '${TAG_NAME#v}'")"
+                fi
+                ../node_modules/.bin/tauri signer sign --app-version "$APP_VERSION" "$rpm_file"
+                gh release upload "$TAG_NAME" "${rpm_file}.sig" --clobber
+
+                if [ -f latest.json ]; then
+                  RPM_ASSET_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq ".assets[] | select(.name == \"${rpm_file}\") | .url")"
+                  if [ -z "$RPM_ASSET_URL" ]; then
+                    echo "::error::Failed to resolve GitHub release asset URL for ${rpm_file}."
+                    exit 1
+                  fi
+                  RPM_SIG_B64="$(tr -d '\r\n' < "${rpm_file}.sig")"
+                  node -e '
+                    const fs = require("fs");
+                    const [url, sig] = process.argv.slice(1);
+                    const data = JSON.parse(fs.readFileSync("latest.json", "utf8"));
+                    if (data.platforms && data.platforms["linux-x86_64-rpm"]) {
+                      data.platforms["linux-x86_64-rpm"].url = url;
+                      data.platforms["linux-x86_64-rpm"].signature = sig;
+                      fs.writeFileSync("latest.json", JSON.stringify(data, null, 2) + "\n");
+                    }
+                  ' "$RPM_ASSET_URL" "$RPM_SIG_B64"
+                  gh release upload "$TAG_NAME" latest.json --clobber
+                fi
+              fi
             done
           fi
 
