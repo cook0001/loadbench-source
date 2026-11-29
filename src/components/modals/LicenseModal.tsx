@@ -20,27 +20,36 @@ interface LicenseModalProps {
 
 type TabKey = 'eula' | 'cleanroom' | 'safety' | 'opensource';
 
-const FULL_LICENSE_TEXT = `LOADBENCH STUDIO — END USER LICENSE AGREEMENT & LEGAL NOTICES
-Version 1.0.0 • Copyright (c) 2026 Daniel Cook / LoadBench Studio. All rights reserved.
+const FULL_LICENSE_TEXT = `LOADBENCH STUDIO — BSD 3-CLAUSE LICENSE & LEGAL NOTICES
+Copyright (c) 2026 Daniel Cook (cook0001)
+All rights reserved.
 
-1. PROPRIETARY FREEWARE LICENSE GRANT
-LoadBench Studio ("the Software") is proprietary software provided free of charge ("Freeware") for personal, hobbyist, educational, precision reloading, and professional ballistic research and calculation.
+BSD 3-Clause License
 
-Under this license, you are granted a non-exclusive, non-transferable, revocable license to:
-- Install and execute the official binary distributions on any compatible computer system.
-- Create, modify, save, and export interior ballistics recipe specifications (.loadbench, .ldb).
-- Ingest cartridge CAD dimensions from Wildcat Studio (.wildcat, .wcs) and QuickLOAD data (.vol).
-- Export simulated trajectory profiles and ballistics payloads to RangeStudio (.range).
-- Generate and print powder charge ladders, OBT harmonic node sheets, batch cost reports, and ammo can identification labels.
-- Utilize the mathematical solvers for personal ballistic experimentation and interior pressure modeling.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
 
-2. RESTRICTIONS & CONFIDENTIAL SOURCE CODE
-The source code, thermodynamic simulation models, numerical integrators, and proprietary internal data structures are the exclusive intellectual property of Daniel Cook.
-You may NOT:
-- Decompile, reverse engineer, disassemble, or attempt to derive the source code from official compiled binaries.
-- Modify, adapt, translate, or create derivative works of the executable or application bundle.
-- Sell, rent, lease, sublicense, or distribute modified copies of the Software for commercial gain.
-- Publicly redistribute repackaged binary releases without explicit prior written authorization. Official distributions are hosted exclusively via https://armstrader.store/loadbench and authorized GitHub repositories.
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 3. CLEANROOM IMPLEMENTATION & THERMODYNAMIC PHYSICS ATTRIBUTION
 All mathematical and ballistic calculations implemented in LoadBench Studio are independent, cleanroom derivations:
@@ -131,7 +140,7 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
             className={`license-tab-btn ${activeTab === 'eula' ? 'active' : ''}`}
           >
             <FileText size={13} />
-            <span>Freeware EULA</span>
+            <span>BSD 3-Clause License</span>
           </button>
 
           <button
@@ -172,14 +181,14 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
               <div className="license-callout cyan">
                 <FileText size={18} color="var(--accent-cyan)" />
                 <div>
-                  <strong>Proprietary Freeware License:</strong> LoadBench Studio is provided 100% free of charge for personal, hobbyist, educational, and professional precision handloading and ballistic research.
+                  <strong>BSD 3-Clause License:</strong> LoadBench Studio is open-source software licensed under the BSD 3-Clause License for personal, educational, and professional interior ballistics modeling.
                 </div>
               </div>
 
               <div>
-                <div className="license-section-title">1. Permitted Uses</div>
+                <div className="license-section-title">1. Permitted Uses &amp; Rights</div>
                 <ul className="license-list">
-                  <li>Install and execute official desktop binaries on unlimited personal and shop computer systems.</li>
+                  <li>Use, study, modify, and redistribute source and binary forms under the terms of the BSD 3-Clause License.</li>
                   <li>Simulate chamber pressures, combustion curves, and muzzle velocities across standard and custom wildcat cartridges.</li>
                   <li>Ingest wildcat cartridge CAD geometry from Wildcat Studio (<code>.wildcat</code>) and export ballistics profiles to RangeStudio (<code>.range</code>).</li>
                   <li>Generate and print powder charge ladders, OBT harmonic node charts, batch cost analyses, and ammunition storage labels.</li>
@@ -187,12 +196,12 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
               </div>
 
               <div>
-                <div className="license-section-title">2. Commercial Restrictions &amp; Source Rights</div>
+                <div className="license-section-title">2. Redistribution Conditions</div>
                 <ul className="license-list">
-                  <li>The source code, thermodynamic algorithms, and numerical integrators are the exclusive intellectual property of Daniel Cook.</li>
-                  <li>You may not decompile, reverse engineer, disassemble, or derive source code from compiled binaries.</li>
-                  <li>You may not sell, rent, lease, or distribute modified builds for commercial gain.</li>
-                  <li>Official distributions are hosted exclusively on <code>armstrader.store/loadbench</code> and authorized GitHub releases.</li>
+                  <li>Redistributions of source code must retain the copyright notice, list of conditions, and disclaimer.</li>
+                  <li>Redistributions in binary form must reproduce the copyright notice, list of conditions, and disclaimer in documentation or accompanying materials.</li>
+                  <li>Neither the name of the copyright holder nor the names of contributors may be used to endorse or promote derived products without prior written permission.</li>
+                  <li>Source repository: <code>github.com/cook0001/loadbench-source</code>.</li>
                 </ul>
               </div>
             </>

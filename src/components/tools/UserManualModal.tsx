@@ -185,7 +185,7 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
         <div>
           <h4>Software License &amp; Safety Terms</h4>
           <p>
-            LoadBench Studio is proprietary freeware provided free of charge for non-commercial cartridge calculation and interior ballistics modeling.
+            LoadBench Studio is open-source software licensed under the BSD 3-Clause License for cartridge calculation and interior ballistics modeling.
           </p>
           <div className="manual-callout-box">
             <strong>Safety Reminder:</strong> Always reduce starting powder charges by at least 10% below any estimated maximum. Computer simulations can never replace certified piezoelectric transducer proof testing.

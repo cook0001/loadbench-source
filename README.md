@@ -3,7 +3,7 @@
 ![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)
 ![Build](https://img.shields.io/badge/QC-passing-brightgreen.svg)
 ![Security](https://img.shields.io/badge/security-monitored-success.svg)
-![License](https://img.shields.io/badge/license-Proprietary%20Freeware-blue.svg)
+[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
 LoadBench Studio is an industrial-grade desktop interior ballistics simulation suite designed to simulate, analyze, and optimize cartridge loads. It models the thermodynamic combustion process of propellants, peak chamber pressures, muzzle velocities, and barrel harmonics with laboratory precision.
 
@@ -47,8 +47,8 @@ LoadBench Studio is engineered as part of the unified precision ballistics and f
 
 ## License
 
-LoadBench Studio is proprietary software provided free of charge for personal, non-commercial ballistic simulation and load analysis under the [LoadBench End User License Agreement](LICENSE). All Rights Reserved. Reverse engineering, decompilation, unauthorized redistribution, or commercial use without prior written authorization is prohibited.
+LoadBench Studio is released under the [BSD 3-Clause License](LICENSE).
 
 ---
 
-*Copyright © 2026 LoadBench Studio. All rights reserved.*
+*Copyright © 2026 Daniel Cook (cook0001).*
