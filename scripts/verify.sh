@@ -21,6 +21,36 @@ if [ "$PKG_VER" != "$TAURI_VER" ] || [ "$PKG_VER" != "$CARGO_VER" ]; then
 fi
 echo "OK: version $PKG_VER synchronized across manifests."
 
+node -e '
+const fs = require("fs");
+const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+const cargo = fs.readFileSync("src-tauri/Cargo.lock", "utf8");
+const rustVers = new Map();
+for (const m of cargo.matchAll(/name = "([^"]+)"\r?\nversion = "([^"]+)"/g)) {
+  if (m[1] === "tauri" || m[1].startsWith("tauri-plugin-")) {
+    rustVers.set(m[1], m[2]);
+  }
+}
+const pairs = [
+  ["@tauri-apps/api", "tauri"],
+  ["@tauri-apps/plugin-opener", "tauri-plugin-opener"],
+  ["@tauri-apps/plugin-process", "tauri-plugin-process"],
+  ["@tauri-apps/plugin-updater", "tauri-plugin-updater"],
+];
+let failed = false;
+for (const [npmPkg, crate] of pairs) {
+  const npmVer = lock.packages["node_modules/" + npmPkg]?.version;
+  const crateVer = rustVers.get(crate);
+  const mm = (v) => (v ? v.split(".").slice(0, 2).join(".") : "missing");
+  if (!npmVer || !crateVer || mm(npmVer) !== mm(crateVer)) {
+    console.error(`ERROR: Tauri package version mismatch: ${crate} (${crateVer || "missing"}) vs ${npmPkg} (${npmVer || "missing"})`);
+    failed = true;
+  }
+}
+if (failed) process.exit(1);
+console.log("OK: Tauri npm and Cargo plugin major.minor versions match.");
+'
+
 echo "[2/9] Running TypeScript typecheck..."
 npm run typecheck
 
