@@ -228,7 +228,7 @@ export const ThermalStabilityModal: React.FC<ThermalStabilityModalProps> = ({
                 step="5"
                 value={customTempF}
                 onChange={(e) => setCustomTempF(parseInt(e.target.value))}
-                style={{ flex: 1, accentColor: customTempF >= 100 ? '#ff4444' : '#00d2ff' }}
+                style={{ flex: 1, accentColor: customTempF >= 100 ? '#ff4444' : 'var(--accent-primary)' }}
               />
               <span style={{ fontSize: '11px', color: 'var(--accent-red)', fontFamily: 'var(--font-mono)' }}>140°F</span>
             </div>
@@ -296,7 +296,7 @@ export const ThermalStabilityModal: React.FC<ThermalStabilityModalProps> = ({
                     key={row.tempF}
                     style={{
                       borderBottom: '1px solid var(--border-color)',
-                      backgroundColor: row.tempF === customTempF ? 'rgba(0, 210, 255, 0.08)' : row.tempF === 70 ? 'rgba(255, 255, 255, 0.03)' : 'transparent',
+                      backgroundColor: row.tempF === customTempF ? 'rgba(59, 130, 246, 0.08)' : row.tempF === 70 ? 'rgba(255, 255, 255, 0.03)' : 'transparent',
                       fontWeight: row.tempF === 70 || row.tempF === customTempF ? 600 : 400,
                     }}
                   >

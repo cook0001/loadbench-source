@@ -165,7 +165,7 @@ export const PowderDatabaseModal: React.FC<PowderDatabaseModalProps> = ({
                       style={{
                         cursor: 'pointer',
                         borderBottom: '1px solid var(--border-color)',
-                        backgroundColor: isSelected ? 'rgba(6, 182, 212, 0.12)' : (isActive ? 'rgba(16, 185, 129, 0.08)' : 'transparent'),
+                        backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.12)' : (isActive ? 'rgba(16, 185, 129, 0.08)' : 'transparent'),
                       }}
                     >
                       <td style={{
@@ -210,7 +210,7 @@ export const PowderDatabaseModal: React.FC<PowderDatabaseModalProps> = ({
             }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-                  <Flame size={16} color="#f97316" />
+                  <Flame size={16} color="var(--status-caution)" />
                   <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     {inspectedPowder.name}
                   </span>

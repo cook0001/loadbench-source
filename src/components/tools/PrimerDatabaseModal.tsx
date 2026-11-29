@@ -187,7 +187,7 @@ export const PrimerDatabaseModal: React.FC<PrimerDatabaseModalProps> = ({
                     fontWeight: isActive ? 700 : 500,
                     borderRadius: '4px',
                     border: `1px solid ${isActive ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
-                    backgroundColor: isActive ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
+                    backgroundColor: isActive ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
                     color: isActive ? 'var(--accent-cyan)' : 'var(--text-secondary)',
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
@@ -221,7 +221,7 @@ export const PrimerDatabaseModal: React.FC<PrimerDatabaseModalProps> = ({
                       padding: '8px 10px',
                       borderRadius: '5px',
                       border: `1px solid ${isSelected ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
-                      backgroundColor: isSelected ? 'rgba(6, 182, 212, 0.08)' : 'var(--bg-secondary)',
+                      backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-secondary)',
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
@@ -368,9 +368,9 @@ export const PrimerDatabaseModal: React.FC<PrimerDatabaseModalProps> = ({
             {/* Suitability & Pressure Advisory */}
             <div style={{
               padding: '10px 12px',
-              backgroundColor: inspectedPrimer.cup_thickness_in < 0.022 && inspectedPrimer.pocket_size.includes('rifle') ? 'rgba(239, 68, 68, 0.1)' : 'rgba(6, 182, 212, 0.08)',
+              backgroundColor: inspectedPrimer.cup_thickness_in < 0.022 && inspectedPrimer.pocket_size.includes('rifle') ? 'rgba(239, 68, 68, 0.1)' : 'rgba(59, 130, 246, 0.08)',
               borderRadius: '6px',
-              border: `1px solid ${inspectedPrimer.cup_thickness_in < 0.022 && inspectedPrimer.pocket_size.includes('rifle') ? 'rgba(239, 68, 68, 0.3)' : 'rgba(6, 182, 212, 0.25)'}`,
+              border: `1px solid ${inspectedPrimer.cup_thickness_in < 0.022 && inspectedPrimer.pocket_size.includes('rifle') ? 'rgba(239, 68, 68, 0.3)' : 'rgba(59, 130, 246, 0.25)'}`,
               marginBottom: 'auto',
             }}>
               <div style={{ fontSize: '10px', fontWeight: 700, color: inspectedPrimer.cup_thickness_in < 0.022 && inspectedPrimer.pocket_size.includes('rifle') ? 'var(--status-danger)' : 'var(--accent-cyan)', marginBottom: '4px' }}>

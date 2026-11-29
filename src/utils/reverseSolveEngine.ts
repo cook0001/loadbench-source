@@ -1,6 +1,8 @@
 import { CartridgeSpec } from '../types/cartridge';
 import { ProjectileSpec } from '../types/projectile';
 import { PropellantSpec, ManufacturerReferenceLoad } from '../types/propellant';
+import { PrimerSpec } from '../types/primer';
+import { SolverOptions } from '../types/settings';
 import { simulateInteriorBallistics } from './ballisticsEngine';
 import { SimulationResult } from '../types/ballistics';
 
@@ -10,6 +12,10 @@ export interface CalibrationTarget {
   chargeGrains: number;
   barrelLengthInches: number;
   seatingDepthInches: number;
+  primer?: PrimerSpec;
+  powderTemperatureF?: number;
+  isTouchingLands?: boolean;
+  solverOptions?: SolverOptions;
 }
 
 export interface CalibrationResult {
@@ -24,20 +30,25 @@ export interface CalibrationResult {
   simulationResult: SimulationResult;
 }
 
-/**
- * Reverse-solves the exact dynamic vivacity (Ba) and lot-specific burn rate
- * required to match a real-world manufacturer pressure-barrel test point or chronograph string.
- */
 export function reverseSolveBaFromTarget(
   cartridge: CartridgeSpec,
   projectile: ProjectileSpec,
   propellant: PropellantSpec,
   target: CalibrationTarget
 ): CalibrationResult {
-  const { targetVelocityFps, chargeGrains, barrelLengthInches, seatingDepthInches } = target;
+  const {
+    targetVelocityFps,
+    chargeGrains,
+    barrelLengthInches,
+    seatingDepthInches,
+    primer,
+    powderTemperatureF,
+    isTouchingLands,
+    solverOptions,
+  } = target;
 
-  let lowOffset = -35.0; // -35% burn rate
-  let highOffset = 35.0; // +35% burn rate
+  let lowOffset = -35.0;
+  let highOffset = 35.0;
   let bestOffset = 0.0;
   let iterations = 0;
   const maxIterations = 14;
@@ -52,9 +63,12 @@ export function reverseSolveBaFromTarget(
     seatingDepthInches,
     shotStartPressureBar: projectile.shot_start_pressure_bar,
     baOffsetPct: 0,
+    primer,
+    powderTemperatureF,
+    isTouchingLands,
+    solverOptions,
   });
 
-  // Binary search for Ba offset to converge on target velocity
   while (iterations < maxIterations) {
     iterations++;
     const midOffset = (lowOffset + highOffset) / 2;
@@ -68,6 +82,10 @@ export function reverseSolveBaFromTarget(
       seatingDepthInches,
       shotStartPressureBar: projectile.shot_start_pressure_bar,
       baOffsetPct: midOffset,
+      primer,
+      powderTemperatureF,
+      isTouchingLands,
+      solverOptions,
     });
 
     const diff = currentResult.muzzle_velocity_fps - targetVelocityFps;
@@ -79,10 +97,8 @@ export function reverseSolveBaFromTarget(
     }
 
     if (diff < 0) {
-      // Velocity is too low, need faster burn rate (higher Ba)
       lowOffset = midOffset;
     } else {
-      // Velocity is too high, need slower burn rate (lower Ba)
       highOffset = midOffset;
     }
 
@@ -91,7 +107,7 @@ export function reverseSolveBaFromTarget(
   }
 
   const calibratedBa = Number((propellant.burn_rate_ba * (1 + bestOffset / 100)).toFixed(4));
-  const simPressurePsi = Math.round(finalResult.max_pressure_bar * 14.5038);
+  const simPressurePsi = Math.round(finalResult.max_pressure_bar * 14.503773773);
   const velocityDelta = Math.round(finalResult.muzzle_velocity_fps - targetVelocityFps);
   const pressureDelta = target.targetPressurePsi ? Math.round(simPressurePsi - target.targetPressurePsi) : undefined;
 
@@ -108,9 +124,6 @@ export function reverseSolveBaFromTarget(
   };
 }
 
-/**
- * Validates a simulated load against all known manufacturer reference loads for the given powder.
- */
 export function matchManufacturerReferenceLoads(
   propellant: PropellantSpec,
   activeCartridge: CartridgeSpec
@@ -119,9 +132,10 @@ export function matchManufacturerReferenceLoads(
     return [];
   }
 
-  // Filter for matching or related cartridge loads
-  return propellant.reference_loads.filter(ref => {
-    return ref.cartridge_name.toLowerCase().includes(activeCartridge.name.toLowerCase()) ||
-           activeCartridge.name.toLowerCase().includes(ref.cartridge_name.toLowerCase());
+  return propellant.reference_loads.filter((ref) => {
+    return (
+      ref.cartridge_name.toLowerCase().includes(activeCartridge.name.toLowerCase()) ||
+      activeCartridge.name.toLowerCase().includes(ref.cartridge_name.toLowerCase())
+    );
   });
 }

@@ -1,91 +1,32 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  FileText, 
-  Scale, 
-  ShieldCheck, 
-  AlertTriangle, 
-  Code2, 
-  Copy, 
-  Check, 
-  ExternalLink 
+import {
+  X,
+  FileText,
+  Scale,
+  ShieldCheck,
+  AlertTriangle,
+  Code2,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import licenseTextRaw from '../../../LICENSE?raw';
 
 interface LicenseModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'eula' | 'cleanroom' | 'safety' | 'opensource';
+  initialTab?: 'license' | 'physics' | 'safety' | 'opensource';
 }
 
-type TabKey = 'eula' | 'cleanroom' | 'safety' | 'opensource';
+type TabKey = 'license' | 'physics' | 'safety' | 'opensource';
 
-const FULL_LICENSE_TEXT = `LOADBENCH STUDIO — BSD 3-CLAUSE LICENSE & LEGAL NOTICES
-Copyright (c) 2026 Daniel Cook (cook0001)
-All rights reserved.
+const REPO_URL = 'https://github.com/cook0001/loadbench-source';
 
-BSD 3-Clause License
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-3. CLEANROOM IMPLEMENTATION & THERMODYNAMIC PHYSICS ATTRIBUTION
-All mathematical and ballistic calculations implemented in LoadBench Studio are independent, cleanroom derivations:
-- Noble-Abel Real-Gas State Equation: P · (V - η · mg) = mg · (R / M) · Tg, modeling gas covolume displacement (0.85–1.05 cm³/g) behind the accelerating projectile.
-- Vieille's Web Regression Law: dz/dt = Ba · P^α · φ(z), integrating progressive, degressive, and neutral propellant grain geometries (tubular, single-perf, 7-perf, spherical, and flake).
-- Lagrange Inertia Gradient: Kinetic acceleration partition accounting for the 1/3 powder charge mass moving with combustion gases down the bore.
-- Chris Long Optimal Barrel Time (OBT): Acoustic transit harmonic node predictions based on longitudinal stress wave velocities in cylindrical steel rifle barrels.
-- Propellant Thermal Sensitivity: Temperature shift derivations for single-base vs. double-base nitrocellulose/nitroglycerin formulations (Δfps / °F).
-- Reference Data: Chamber and pressure limits conform to SAAMI and C.I.P. maximum average pressure (MAP) standards.
-
-4. CRITICAL RELOADING SAFETY & LIABILITY DISCLAIMER
-ALL OUTPUTS, PEAK CHAMBER PRESSURES, MUZZLE VELOCITIES, CHARGE WEIGHT LADDERS, AND BARREL TIME VALUES ARE THEORETICAL COMPUTER SIMULATIONS INTENDED SOLELY FOR COMPARATIVE BALLISTIC MODELING.
-
-WARNING:
-- Handloading ammunition carries inherent physical risks of severe bodily harm, death, or catastrophic firearm destruction. Actual pressures are influenced by powder lot variations (±3–5% burn rate fluctuation), ambient temperature, chamber neck clearance, primer brisance, bore friction, and bullet seating depth.
-- NEVER assemble live ammunition relying solely on calculated outputs.
-- ALWAYS reduce starting powder charges by a MINIMUM of 10% below any estimated maximum charge and incrementally work up in small steps (0.2–0.5 gr) while inspecting fired cases for overpressure signs (flattened/cratered primers, stiff bolt lift, ejector extrusion marks).
-- Cross-reference published reloading manuals from recognized powder manufacturers (Hodgdon, Alliant, Vihtavuori, Accurate, Ramshot, Norma).
-- The author and distributors accept ZERO liability for personal injury, property destruction, or legal non-compliance resulting from ammunition loaded or evaluated using this software. The handloader assumes 100% of the risk.
-
-5. THIRD-PARTY & OPEN SOURCE ACKNOWLEDGEMENTS
-LoadBench Studio utilizes open source libraries licensed under permissive terms:
-- Tauri v2 (MIT / Apache-2.0) — Rust native desktop application framework
-- React & React-DOM (MIT) — Component user interface architecture
-- Lucide Icons (ISC) — Clean vector interface iconography
-- qrcode (MIT) — Storage label QR code generator
-- Vite (MIT) — Application bundler and build system
-
-Official Distribution & Ecosystem Portal:
-https://armstrader.store/loadbench
-`;
-
-export const LicenseModal: React.FC<LicenseModalProps> = ({ 
-  isOpen, 
+export const LicenseModal: React.FC<LicenseModalProps> = ({
+  isOpen,
   onClose,
-  initialTab = 'eula' 
+  initialTab = 'license',
 }) => {
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [copied, setCopied] = useState<boolean>(false);
@@ -93,77 +34,75 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
   if (!isOpen) return null;
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(FULL_LICENSE_TEXT).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    });
+    navigator.clipboard
+      .writeText(licenseTextRaw)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   };
 
-  const handleOpenPortal = () => {
-    openUrl('https://armstrader.store/loadbench').catch(() => {
-      window.open('https://armstrader.store/loadbench', '_blank');
+  const handleOpenRepo = () => {
+    openUrl(REPO_URL).catch(() => {
+      window.open(REPO_URL, '_blank', 'noopener,noreferrer');
     });
   };
 
   return (
-    <div 
+    <div
       className="modal-overlay"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div 
-        className="modal-content license-modal-content"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
+      <div className="modal-content license-modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title">
-            <Scale size={18} color="var(--accent-cyan)" />
-            <span>LoadBench Studio — Software License &amp; Legal Terms</span>
+            <Scale size={16} className="accent-icon" />
+            <span>LoadBench v1.2.0 — License &amp; Safety Advisory</span>
           </div>
-          <button 
-            onClick={onClose}
-            className="btn-icon"
-            aria-label="Close License Modal"
-          >
+          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close license modal">
             <X size={16} />
           </button>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="license-tabs" role="tablist">
           <button
+            type="button"
             role="tab"
-            aria-selected={activeTab === 'eula'}
-            onClick={() => setActiveTab('eula')}
-            className={`license-tab-btn ${activeTab === 'eula' ? 'active' : ''}`}
+            aria-selected={activeTab === 'license'}
+            onClick={() => setActiveTab('license')}
+            className={`license-tab-btn ${activeTab === 'license' ? 'active' : ''}`}
           >
             <FileText size={13} />
-            <span>BSD 3-Clause License</span>
+            <span>BSD-3-Clause License</span>
           </button>
 
           <button
+            type="button"
             role="tab"
-            aria-selected={activeTab === 'cleanroom'}
-            onClick={() => setActiveTab('cleanroom')}
-            className={`license-tab-btn ${activeTab === 'cleanroom' ? 'active' : ''}`}
+            aria-selected={activeTab === 'physics'}
+            onClick={() => setActiveTab('physics')}
+            className={`license-tab-btn ${activeTab === 'physics' ? 'active' : ''}`}
           >
             <ShieldCheck size={13} />
-            <span>Cleanroom Thermodynamics</span>
+            <span>Physics Models</span>
           </button>
 
           <button
+            type="button"
             role="tab"
             aria-selected={activeTab === 'safety'}
             onClick={() => setActiveTab('safety')}
             className={`license-tab-btn ${activeTab === 'safety' ? 'active' : ''}`}
           >
             <AlertTriangle size={13} />
-            <span>Reloading Safety Advisory</span>
+            <span>Reloading Safety</span>
           </button>
 
           <button
+            type="button"
             role="tab"
             aria-selected={activeTab === 'opensource'}
             onClick={() => setActiveTab('opensource')}
@@ -174,80 +113,42 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
           </button>
         </div>
 
-        {/* Content Body */}
         <div className="license-body">
-          {activeTab === 'eula' && (
+          {activeTab === 'license' && (
             <>
-              <div className="license-callout cyan">
-                <FileText size={18} color="var(--accent-cyan)" />
+              <div className="license-callout accent">
+                <FileText size={16} className="accent-icon shrink-0" />
                 <div>
-                  <strong>BSD 3-Clause License:</strong> LoadBench Studio is open-source software licensed under the BSD 3-Clause License for personal, educational, and professional interior ballistics modeling.
+                  <strong>BSD 3-Clause License:</strong> LoadBench is open-source software licensed under the BSD-3-Clause license. Source code and releases are published at <code>github.com/cook0001/loadbench-source</code>.
                 </div>
               </div>
-
-              <div>
-                <div className="license-section-title">1. Permitted Uses &amp; Rights</div>
-                <ul className="license-list">
-                  <li>Use, study, modify, and redistribute source and binary forms under the terms of the BSD 3-Clause License.</li>
-                  <li>Simulate chamber pressures, combustion curves, and muzzle velocities across standard and custom wildcat cartridges.</li>
-                  <li>Ingest wildcat cartridge CAD geometry from Wildcat Studio (<code>.wildcat</code>) and export ballistics profiles to RangeStudio (<code>.range</code>).</li>
-                  <li>Generate and print powder charge ladders, OBT harmonic node charts, batch cost analyses, and ammunition storage labels.</li>
-                </ul>
-              </div>
-
-              <div>
-                <div className="license-section-title">2. Redistribution Conditions</div>
-                <ul className="license-list">
-                  <li>Redistributions of source code must retain the copyright notice, list of conditions, and disclaimer.</li>
-                  <li>Redistributions in binary form must reproduce the copyright notice, list of conditions, and disclaimer in documentation or accompanying materials.</li>
-                  <li>Neither the name of the copyright holder nor the names of contributors may be used to endorse or promote derived products without prior written permission.</li>
-                  <li>Source repository: <code>github.com/cook0001/loadbench-source</code>.</li>
-                </ul>
-              </div>
+              <pre className="license-raw-block">{licenseTextRaw}</pre>
             </>
           )}
 
-          {activeTab === 'cleanroom' && (
+          {activeTab === 'physics' && (
             <>
-              <div className="license-callout cyan">
-                <ShieldCheck size={18} color="var(--accent-cyan)" />
-                <div>
-                  <strong>Cleanroom Engineering:</strong> All thermodynamic models, gas expansion integrators, and harmonic calculators are independent derivations based on open interior ballistics literature.
-                </div>
-              </div>
-
               <div>
-                <div className="license-section-title">Noble-Abel Thermodynamic Equation of State</div>
+                <div className="license-section-title">Interior Ballistics (4th-Order Runge-Kutta)</div>
                 <p>
-                  High-pressure gas expansion behind the accelerating projectile is solved using the classical Noble-Abel real-gas formulation accounting for molecular covolume:
+                  Chamber gas pressure behind the advancing projectile is integrated in double-precision IEEE-754 arithmetic using a 4th-order Runge-Kutta (RK4) solver with the Noble-Abel equation of state, Vieille combustion law with grain form functions, and Lagrange gas inertia partition.
                 </p>
                 <div className="license-code-block">
-                  P · (V - η · mg) = mg · (R / M) · Tg
+                  P · (V - η · m_g) = (γ - 1) · E_net &nbsp;|&nbsp; dz/dt = Ba · P^α · φ(z)
                 </div>
-                <ul className="license-list">
-                  <li><strong>P:</strong> Chamber gas pressure (bar / psi).</li>
-                  <li><strong>V:</strong> Instantaneous chamber volume behind the bullet base as it advances down the bore.</li>
-                  <li><strong>η (Covolume):</strong> Incompressible molecular volume of combustion products (0.85–1.05 cm³/g).</li>
-                </ul>
               </div>
 
               <div>
-                <div className="license-section-title">Vieille's Law of Propellant Regression</div>
+                <div className="license-section-title">Exterior Ballistics (BRL G1 / G7)</div>
                 <p>
-                  Linear burning rate regression of propellant grain geometry under chamber pressure:
-                </p>
-                <div className="license-code-block">
-                  r = Ba · P^α · φ(z)
-                </div>
-                <p>
-                  Where <code>Ba</code> is the relative quickness coefficient, <code>α</code> is the pressure exponent, and <code>φ(z)</code> is the form function for tubular, 7-perf, spherical, and flake grains.
+                  Downrange trajectories integrate point-mass flight via RK4 against public-domain BRL Mach-vs-Cd drag tables for both G1 and G7 reference projectiles, with ICAO atmospheric density scaling and iterative bore zero-angle convergence.
                 </p>
               </div>
 
               <div>
-                <div className="license-section-title">Optimal Barrel Time (OBT) Acoustics</div>
+                <div className="license-section-title">Optimal Barrel Time (OBT) &amp; Stability</div>
                 <p>
-                  Acoustic harmonic transit times predict muzzle crown expansion nodes using Chris Long's finite-element longitudinal stress wave propagation equations in cylindrical rifle barrels.
+                  OBT harmonic exit windows use Chris Long&apos;s published odd/even barrel-length equations, and gyroscopic stability uses Don Miller&apos;s ARL formula with atmospheric and monolithic copper adjustments.
                 </p>
               </div>
             </>
@@ -256,90 +157,65 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({
           {activeTab === 'safety' && (
             <>
               <div className="license-callout danger">
-                <AlertTriangle size={18} color="var(--accent-red)" />
+                <AlertTriangle size={16} className="status-danger-text shrink-0" />
                 <div>
-                  <strong>Critical Handloading Warning:</strong> Computer simulations are mathematical approximations. NEVER assemble ammunition or fire a weapon based solely on simulated charge weights.
+                  <strong>Reloading Safety Warning:</strong> LoadBench outputs are mathematical approximations, not certified laboratory pressure tests. Never assemble or fire ammunition based solely on simulated values.
                 </div>
               </div>
 
               <div>
-                <div className="license-section-title">1. Mandatory 10% Starting Reduction Rule</div>
+                <div className="license-section-title">1. Mandatory 10% Starting Reduction</div>
                 <p>
-                  Always reduce starting propellant charge weights by a minimum of <strong>10% below any estimated maximum charge</strong>. Work up incrementally in steps of 0.2 to 0.5 grains while carefully inspecting every fired cartridge case.
+                  Reduce starting charges by at least 10% below any maximum estimate and work up in small increments (0.2 to 0.5 gr for rifle, 0.1 to 0.2 gr for handgun) while checking fired cases and cross-referencing published powder manufacturer manuals.
                 </p>
               </div>
 
               <div>
-                <div className="license-section-title">2. Powder Lot-to-Lot Variance</div>
-                <p>
-                  Commercial propellants exhibit burning rate fluctuations of ±3% to ±5% between manufacturing lot numbers. Ambient temperature, storage humidity, and primer brisance also substantially shift peak chamber pressures.
-                </p>
-              </div>
-
-              <div>
-                <div className="license-section-title">3. Physical Overpressure Diagnostics</div>
+                <div className="license-section-title">2. Physical Sources of Pressure Variance</div>
                 <ul className="license-list">
-                  <li>Flattened, cratered, or pierced primers.</li>
-                  <li>Heavy or stiff bolt lift upon extraction.</li>
-                  <li>Ejector pin imprint marks or brass flow into the bolt face recess.</li>
-                  <li>Excessive case head expansion measuring above SAAMI dimensional limits.</li>
+                  <li>Propellant lot-to-lot burn rate variance (±3–5%).</li>
+                  <li>Case internal volume differences across brass manufacturers and lot wall thickness.</li>
+                  <li>Primer brisance, bore friction, throat length, and ambient temperature shifts.</li>
                 </ul>
               </div>
 
               <div>
-                <div className="license-section-title">4. Limitation of Liability</div>
-                <p>
-                  The author and distributors assume zero liability for equipment damage, personal injury, disability, death, or regulatory non-compliance resulting from ammunition calculated with LoadBench. The handloader assumes 100% of the risk.
-                </p>
+                <div className="license-section-title">3. Overpressure Warning Signs</div>
+                <ul className="license-list">
+                  <li>Flattened, cratered, or pierced primers.</li>
+                  <li>Heavy or sticky bolt lift during extraction.</li>
+                  <li>Ejector marks, brass extrusion, or abnormal case-head expansion.</li>
+                </ul>
               </div>
             </>
           )}
 
           {activeTab === 'opensource' && (
-            <>
-              <div className="license-callout cyan">
-                <Code2 size={18} color="var(--accent-cyan)" />
-                <div>
-                  <strong>Open Source Software Notices:</strong> LoadBench Studio is built using high-performance open source components under permissive licensing.
-                </div>
-              </div>
-
-              <div>
-                <div className="license-section-title">Core Runtime Dependencies</div>
-                <ul className="license-list">
-                  <li><strong>Tauri v2 (MIT / Apache-2.0):</strong> Rust native desktop windowing and IPC bridge.</li>
-                  <li><strong>React 19 &amp; React-DOM (MIT):</strong> Component architecture and reactive state management.</li>
-                  <li><strong>Lucide Icons (ISC):</strong> Consistent vector typography and iconography.</li>
-                  <li><strong>qrcode (MIT):</strong> Storage location QR code matrix generation.</li>
-                  <li><strong>Vite (MIT):</strong> Frontend tooling and optimized production bundler.</li>
-                </ul>
-              </div>
-            </>
+            <div>
+              <div className="license-section-title">Third-Party Open Source Libraries</div>
+              <ul className="license-list">
+                <li><strong>Tauri v2</strong> (MIT / Apache-2.0) — Desktop runtime, windowing, ACL, and signed updater.</li>
+                <li><strong>React &amp; React-DOM</strong> (MIT) — User interface library.</li>
+                <li><strong>Lucide Icons</strong> (ISC) — Vector interface icons.</li>
+                <li><strong>qrcode</strong> (MIT) — Local QR code rendering for labels and range cards.</li>
+                <li><strong>Vite &amp; Vitest</strong> (MIT) — Bundler and unit test runner.</li>
+              </ul>
+            </div>
           )}
         </div>
 
-        {/* Modal Footer */}
         <div className="license-footer">
-          <button
-            onClick={handleCopy}
-            className="btn-action"
-          >
-            {copied ? <Check size={13} color="var(--accent-green)" /> : <Copy size={13} />}
-            <span>{copied ? 'Full License Copied!' : 'Copy Full License Text'}</span>
+          <button type="button" onClick={handleCopy} className="btn btn-secondary">
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copied ? 'Copied License' : 'Copy BSD-3-Clause Text'}</span>
           </button>
 
           <div className="flex-row-gap-8">
-            <button
-              onClick={handleOpenPortal}
-              className="btn-action"
-            >
+            <button type="button" onClick={handleOpenRepo} className="btn btn-secondary">
               <ExternalLink size={13} />
-              <span>armstrader.store/loadbench ↗</span>
+              <span>GitHub Repository</span>
             </button>
-            <button
-              onClick={onClose}
-              className="btn-primary"
-            >
+            <button type="button" onClick={onClose} className="btn btn-primary">
               Close
             </button>
           </div>

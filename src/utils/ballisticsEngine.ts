@@ -1,11 +1,18 @@
 import { CartridgeSpec } from '../types/cartridge';
 import { ProjectileSpec } from '../types/projectile';
 import { PropellantSpec } from '../types/propellant';
-import { SimulationResult, SimulationStep, SafetyStatus, ChargeLadderStep, PropellantRankingItem } from '../types/ballistics';
-export type { SimulationResult, SimulationStep, SafetyStatus, ChargeLadderStep, PropellantRankingItem };
+import { PrimerSpec } from '../types/primer';
+import { SolverOptions } from '../types/settings';
+import {
+  SimulationResult,
+  SimulationStep,
+  SafetyStatus,
+  ChargeLadderStep,
+  PropellantRankingItem,
+} from '../types/ballistics';
 import { barToPsi, mpsToFps, joulesToFtLbs } from './formatters';
 
-import { PrimerSpec } from '../types/primer';
+export type { SimulationResult, SimulationStep, SafetyStatus, ChargeLadderStep, PropellantRankingItem };
 
 export interface BallisticsInput {
   cartridge: CartridgeSpec;
@@ -15,14 +22,35 @@ export interface BallisticsInput {
   barrelLengthInches: number;
   seatingDepthInches: number;
   shotStartPressureBar: number;
-  baOffsetPct?: number; // User calibration offset (-10% to +10%)
+  baOffsetPct?: number;
   primer?: PrimerSpec;
-  powderTemperatureF?: number; // default 70°F
-  isTouchingLands?: boolean;   // default false (adds +150 bar engraving spike)
+  powderTemperatureF?: number;
+  isTouchingLands?: boolean;
+  solverOptions?: SolverOptions;
+}
+
+export function isMonolithicProjectile(projectile: ProjectileSpec): boolean {
+  const cat = (projectile.category || '').toLowerCase();
+  const name = (projectile.name || '').toLowerCase();
+  return (
+    cat.includes('monolithic') ||
+    cat.includes('copper') ||
+    name.includes('tsx') ||
+    name.includes('ttsx') ||
+    name.includes('lrx') ||
+    name.includes('gmx') ||
+    name.includes('cx') ||
+    name.includes('e-tip') ||
+    name.includes('hammer') ||
+    name.includes('solid') ||
+    projectile.shot_start_pressure_bar >= 350
+  );
 }
 
 /**
- * High-Precision Interior Ballistics Solver (Noble-Abel & Vieille Law RK4 Integrator).
+ * 4th-Order Runge-Kutta (RK4) interior ballistics integrator using the Noble-Abel
+ * real-gas energy balance, Vieille's combustion law with grain form factor, and
+ * Lagrange gas inertia partition.
  */
 export function simulateInteriorBallistics(input: BallisticsInput): SimulationResult {
   const {
@@ -37,77 +65,125 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
     primer,
     powderTemperatureF = 70,
     isTouchingLands = false,
+    solverOptions,
   } = input;
 
-  // Geometry & Masses
-  const barrelLengthM = (barrelLengthInches * 25.4) / 1000;
-  const boreAreaM2 = cartridge.bore_area_sq_in * 0.00064516;
-  const bulletMassKg = (projectile.weight_grains / 15.4323584) / 1000;
-  const chargeMassG = chargeGrains / 15.4323584;
+  const safeBarrelIn = Number.isFinite(barrelLengthInches) ? Math.max(0.5, barrelLengthInches) : 24;
+  const safeBulletGr = Number.isFinite(projectile.weight_grains) ? Math.max(1, projectile.weight_grains) : 140;
+  const safeChargeGr = Number.isFinite(chargeGrains) ? Math.max(0.1, chargeGrains) : 1;
+  const safeBulletDiaIn = Number.isFinite(cartridge.bullet_diameter_in)
+    ? Math.max(0.1, cartridge.bullet_diameter_in)
+    : 0.308;
+  const fallbackBoreArea = Math.PI * Math.pow(safeBulletDiaIn / 2, 2) * 0.988;
+  const safeBoreAreaSqIn =
+    Number.isFinite(cartridge.bore_area_sq_in) && cartridge.bore_area_sq_in > 0
+      ? cartridge.bore_area_sq_in
+      : fallbackBoreArea;
+  const safeOverflowGrH2O =
+    Number.isFinite(cartridge.overflow_capacity_gr_h2o) && cartridge.overflow_capacity_gr_h2o > 0
+      ? cartridge.overflow_capacity_gr_h2o
+      : 50;
+  const safeSeatingIn = Number.isFinite(seatingDepthInches) ? Math.max(0, seatingDepthInches) : 0.25;
+  const safeMapBar =
+    Number.isFinite(cartridge.max_pressure_bar) && cartridge.max_pressure_bar > 0
+      ? cartridge.max_pressure_bar
+      : 4000;
+
+  const safeBulkDensity =
+    Number.isFinite(propellant.bulk_density_g_cm3) && propellant.bulk_density_g_cm3 > 0.05
+      ? propellant.bulk_density_g_cm3
+      : 0.92;
+  const safeSolidDensity =
+    Number.isFinite(propellant.solid_density_g_cm3) && propellant.solid_density_g_cm3 > 0.5
+      ? propellant.solid_density_g_cm3
+      : 1.6;
+  const safeForceJG =
+    Number.isFinite(propellant.force_constant_j_g) && propellant.force_constant_j_g > 100
+      ? propellant.force_constant_j_g
+      : 1020;
+  const safeQexJG =
+    Number.isFinite(propellant.heat_of_explosion_j_g) && propellant.heat_of_explosion_j_g > 500
+      ? propellant.heat_of_explosion_j_g
+      : 3750;
+  const gamma =
+    Number.isFinite(propellant.ratio_specific_heats) && propellant.ratio_specific_heats > 1.05
+      ? propellant.ratio_specific_heats
+      : 1.235;
+  const covolumeM3Kg =
+    (Number.isFinite(propellant.co_volume_cm3_g) && propellant.co_volume_cm3_g > 0
+      ? propellant.co_volume_cm3_g
+      : 0.95) * 1e-3;
+  const alpha =
+    Number.isFinite(propellant.pressure_exponent_alpha) && propellant.pressure_exponent_alpha > 0.2
+      ? propellant.pressure_exponent_alpha
+      : 1.0;
+  const baseBa =
+    Number.isFinite(propellant.burn_rate_ba) && propellant.burn_rate_ba > 0.01
+      ? propellant.burn_rate_ba
+      : 0.5;
+
+  const lagrangeFactor = Math.min(0.5, Math.max(0.1, solverOptions?.lagrangeFactor ?? 1 / 3));
+  const heatLossFraction = Math.min(0.35, Math.max(0, (solverOptions?.heatLossPct ?? 18) / 100));
+  const mapWarnThresholdPct = Math.min(100, Math.max(70, solverOptions?.mapWarningThresholdPct ?? 95));
+  const dtUs = Math.min(10, Math.max(0.5, solverOptions?.odeTimeStepUs ?? 2.5));
+  const dt = dtUs * 1e-6;
+
+  const barrelLengthM = (safeBarrelIn * 25.4) / 1000;
+  const boreAreaM2 = safeBoreAreaSqIn * 0.00064516;
+  const bulletMassKg = safeBulletGr / 15.4323584 / 1000;
+  const chargeMassG = safeChargeGr / 15.4323584;
   const chargeMassKg = chargeMassG / 1000;
 
-  // Volume calculations (cm³ to m³)
-  // 1 gr H2O = 0.06479891 cm³
-  const grossCaseVolCm3 = cartridge.overflow_capacity_gr_h2o * 0.06479891;
-  const seatingDepthCm = seatingDepthInches * 2.54;
-  const bulletRadiusCm = (cartridge.bullet_diameter_in * 2.54) / 2;
-  const seatedBulletVolCm3 = Math.PI * Math.pow(bulletRadiusCm, 2) * seatingDepthCm * 0.95;
+  // 1 gr H2O at standard reference ~0.06479891 cm^3
+  const grossCaseVolCm3 = safeOverflowGrH2O * 0.06479891;
+  const seatingDepthCm = safeSeatingIn * 2.54;
+  const bulletRadiusCm = (safeBulletDiaIn * 2.54) / 2;
+  const seatedBulletVolCm3 = Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * 0.95;
   const usableChamberVolCm3 = Math.max(0.1, grossCaseVolCm3 - seatedBulletVolCm3);
   const usableChamberVolM3 = usableChamberVolCm3 * 1e-6;
 
-  // Loading density / filling ratio (%)
-  const powderBulkVolCm3 = chargeMassG / propellant.bulk_density_g_cm3;
+  const powderBulkVolCm3 = chargeMassG / safeBulkDensity;
   const loadingDensityPct = (powderBulkVolCm3 / usableChamberVolCm3) * 100;
 
-  // Primer & Temperature Adjustments
-  const primerBrisance = primer?.brisance_rating ?? 1.0;
-  const primerBaseBar = primer?.initial_pressure_bar ?? 45.0;
-  
-  // Chamber pre-pressurization scaled by chamber volume (reference: 3.0 cm³)
-  const primerChamberPressBar = primerBaseBar * Math.pow(3.0 / usableChamberVolCm3, 0.30);
-  
-  // Temperature coefficient shift
+  const primerBrisance =
+    primer && Number.isFinite(primer.brisance_rating) && primer.brisance_rating > 0
+      ? primer.brisance_rating
+      : 1.0;
+  const primerBaseBar =
+    primer && Number.isFinite(primer.initial_pressure_bar) && primer.initial_pressure_bar > 0
+      ? primer.initial_pressure_bar
+      : 45.0;
+  const primerChamberPressBar = primerBaseBar * Math.pow(3.0 / usableChamberVolCm3, 0.3);
+
   const isSingleBase = propellant.chemical_base === 'single_base';
-  const betaTemp = isSingleBase ? 0.0003 : 0.0007; // 1/°F
-  const tempShiftFactor = 1.0 + betaTemp * (powderTemperatureF - 70);
+  const betaTemp = isSingleBase ? 0.0003 : 0.0007;
+  const tempShiftFactor = Math.max(0.5, 1.0 + betaTemp * (powderTemperatureF - 70));
+  const effectiveBa = baseBa * Math.max(0.2, 1 + baOffsetPct / 100) * tempShiftFactor;
 
-  // Propellant Thermochemical Constants
-  const effectiveBa = propellant.burn_rate_ba * (1 + baOffsetPct / 100) * tempShiftFactor;
-  const forceConstantJ_Kg = propellant.force_constant_j_g * 1000;
-  const gamma = propellant.ratio_specific_heats;
-  const covolumeM3_Kg = propellant.co_volume_cm3_g * 1e-3;
-  const solidDensityKg_M3 = propellant.solid_density_g_cm3 * 1000;
+  const forceConstantJKg = safeForceJG * 1000;
+  const solidDensityKgM3 = safeSolidDensity * 1000;
+  const adiabaticFlameTempK = Math.min(3600, Math.max(2100, safeQexJG * 0.72));
 
-  // Mechanical Shot Start Resistance + Jammed lands spike + Primer Pre-Impulse
-  const mechanicalP0Bar = shotStartPressureBar + (isTouchingLands ? 150 : 0);
-  const effectiveP0Bar = mechanicalP0Bar + (primerChamberPressBar * 0.25);
+  let baseShotStartBar =
+    Number.isFinite(shotStartPressureBar) && shotStartPressureBar > 0 ? shotStartPressureBar : 250;
+  if (solverOptions?.monolithicEngravingBar && isMonolithicProjectile(projectile)) {
+    baseShotStartBar = solverOptions.monolithicEngravingBar;
+  }
+  const mechanicalP0Bar = baseShotStartBar + (isTouchingLands ? 150 : 0);
+  const effectiveP0Bar = mechanicalP0Bar + primerChamberPressBar * 0.25;
   const p0Pa = effectiveP0Bar * 1e5;
 
-  // Simulation State Variables
-  let t = 0; // seconds
-  let x = 0; // bullet travel (meters)
-  let v = 0; // bullet velocity (m/s)
-  let z = 0.008 * primerBrisance; // fraction of propellant burnt (initial primer flash)
-  let pPa = primerChamberPressBar * 1e5; // initial chamber pressure from primer
+  const progressivityZ1 =
+    Number.isFinite(propellant.progressivity_z1) && propellant.progressivity_z1 > 0
+      ? propellant.progressivity_z1
+      : 0.8;
 
-  let maxPressurePa = 0;
-  let maxPressureTravelM = 0;
-  let maxPressureTimeS = 0;
-
-  const dt = 1.5e-6; // 1.5 microsecond time step
-  const maxSteps = 10000;
-  const sampleInterval = 10;
-  let stepCount = 0;
-
-  const steps: SimulationStep[] = [];
-
-  // Helper form function for grain geometry
   const getFormFunction = (fracBurnt: number): number => {
     switch (propellant.grain_geometry) {
       case 'tubular':
         return 1.0;
       case 'progressive_7perf':
-        return fracBurnt < propellant.progressivity_z1 ? 1.0 + 0.3 * fracBurnt : 0.8;
+        return fracBurnt < progressivityZ1 ? 1.0 + 0.3 * fracBurnt : 0.8;
       case 'spherical':
         return 1.15 * (1.0 - 0.2 * fracBurnt);
       case 'flake':
@@ -117,68 +193,159 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
     }
   };
 
+  const evaluateState = (posM: number, velMs: number, burntFrac: number, started: boolean) => {
+    const zClamped = Math.min(1.0, Math.max(0.0, burntFrac));
+    const massBurntKg = chargeMassKg * zClamped;
+    const unburntSolidVolM3 = (chargeMassKg - massBurntKg) / solidDensityKgM3;
+    const gasCovolumeM3 = massBurntKg * covolumeM3Kg;
+    const freeGasVolM3 = Math.max(
+      1e-7,
+      usableChamberVolM3 - unburntSolidVolM3 - gasCovolumeM3 + boreAreaM2 * posM
+    );
+
+    const effectiveMassKg = bulletMassKg + lagrangeFactor * massBurntKg;
+    const totalChemEnergyJ = massBurntKg * (forceConstantJKg / (gamma - 1));
+    const kineticEnergyJ = 0.5 * effectiveMassKg * velMs * velMs;
+    const heatLossJ = heatLossFraction * kineticEnergyJ;
+    const netGasEnergyJ = Math.max(10, totalChemEnergyJ - kineticEnergyJ - heatLossJ);
+
+    const pressurePa = Math.max(1e5, ((gamma - 1) * netGasEnergyJ) / freeGasVolM3);
+    const pBar = pressurePa / 1e5;
+
+    const dzDt =
+      zClamped < 1.0
+        ? effectiveBa * Math.pow(Math.max(1, pBar), alpha) * getFormFunction(zClamped)
+        : 0;
+
+    let netForceN = 0;
+    let dvDt = 0;
+    const moving = started || pressurePa >= p0Pa || posM > 0;
+    if (moving) {
+      const frictionPa = posM < 0.015 ? p0Pa * 0.5 : 80e5;
+      netForceN = Math.max(0, (pressurePa - frictionPa) * boreAreaM2);
+      dvDt = netForceN / effectiveMassKg;
+    }
+
+    const energyRatio = totalChemEnergyJ > 10 ? Math.min(1.0, Math.max(0.25, netGasEnergyJ / totalChemEnergyJ)) : 0.3;
+    const gasTempK = adiabaticFlameTempK * energyRatio;
+
+    return {
+      pressurePa,
+      pBar,
+      dxDt: moving ? velMs : 0,
+      dvDt,
+      dzDt,
+      accelMs2: dvDt,
+      gasTempK,
+      moving,
+    };
+  };
+
+  let t = 0;
+  let x = 0;
+  let v = 0;
+  let z = Math.min(0.1, 0.008 * primerBrisance);
+  let hasStarted = false;
+
+  let maxPressurePa = 0;
+  let maxPressureTravelM = 0;
+  let maxPressureTimeS = 0;
+
+  const maxTimeS = 0.015;
+  const maxSteps = Math.ceil(maxTimeS / dt);
+  const sampleInterval = Math.max(1, Math.round(15 / dtUs));
+  let stepCount = 0;
+  const steps: SimulationStep[] = [];
+  let lastPressurePa = 1e5;
+
   while (x < barrelLengthM && stepCount < maxSteps) {
     stepCount++;
 
-    // Mass burnt and gas volume
-    const massBurntKg = chargeMassKg * Math.min(1.0, z);
-    const unburntSolidVolM3 = (chargeMassKg - massBurntKg) / solidDensityKg_M3;
-    const gasCovolumeM3 = massBurntKg * covolumeM3_Kg;
-    const freeGasVolM3 = Math.max(1e-7, usableChamberVolM3 - unburntSolidVolM3 - gasCovolumeM3 + boreAreaM2 * x);
+    const s1 = evaluateState(x, v, z, hasStarted);
+    if (s1.moving) hasStarted = true;
+    lastPressurePa = s1.pressurePa;
 
-    // Effective accelerating mass (Lagrange 1/3 powder mass gas inertia)
-    const effectiveMassKg = bulletMassKg + (1 / 3) * massBurntKg;
-
-    // Thermodynamic Energy Balance (Noble-Abel)
-    const totalChemEnergyJ = massBurntKg * (forceConstantJ_Kg / (gamma - 1));
-    const kineticEnergyJ = 0.5 * effectiveMassKg * Math.pow(v, 2);
-    const heatLossJ = 0.18 * kineticEnergyJ; // 18% Conduction & radial barrel expansion loss
-    const netGasEnergyJ = Math.max(10, totalChemEnergyJ - kineticEnergyJ - heatLossJ);
-
-    pPa = Math.max(1e5, ((gamma - 1) * netGasEnergyJ) / freeGasVolM3);
-
-    if (pPa > maxPressurePa) {
-      maxPressurePa = pPa;
+    if (s1.pressurePa > maxPressurePa) {
+      maxPressurePa = s1.pressurePa;
       maxPressureTravelM = x;
       maxPressureTimeS = t;
     }
 
-    // Burning rate (Vieille's Law: dz/dt = Ba * (P/1e5)^alpha * phi(z))
-    const pBar = pPa / 1e5;
-    if (z < 1.0) {
-      const phi = getFormFunction(z);
-      const burnRate = effectiveBa * Math.pow(Math.max(1, pBar), propellant.pressure_exponent_alpha) * phi;
-      z = Math.min(1.0, z + burnRate * dt);
-    }
+    const s2 = evaluateState(
+      x + 0.5 * dt * s1.dxDt,
+      v + 0.5 * dt * s1.dvDt,
+      Math.min(1, z + 0.5 * dt * s1.dzDt),
+      hasStarted
+    );
+    const s3 = evaluateState(
+      x + 0.5 * dt * s2.dxDt,
+      v + 0.5 * dt * s2.dvDt,
+      Math.min(1, z + 0.5 * dt * s2.dzDt),
+      hasStarted
+    );
+    const s4 = evaluateState(
+      x + dt * s3.dxDt,
+      v + dt * s3.dvDt,
+      Math.min(1, z + dt * s3.dzDt),
+      hasStarted
+    );
 
-    // Projectile Acceleration & Motion
-    let netForceN = 0;
-    if (pPa >= p0Pa || x > 0) {
-      // Engraving friction tapers down as bullet moves down bore
-      const frictionPa = x < 0.015 ? (p0Pa * 0.5) : (80e5);
-      netForceN = Math.max(0, (pPa - frictionPa) * boreAreaM2);
-      const accelM_S2 = netForceN / effectiveMassKg;
+    const prevX = x;
+    const prevV = v;
+    const prevZ = z;
+    const prevT = t;
 
-      // Euler-Verlet motion integration
-      v += accelM_S2 * dt;
-      x += v * dt;
-    }
+    const nextX = x + (dt / 6) * (s1.dxDt + 2 * s2.dxDt + 2 * s3.dxDt + s4.dxDt);
+    const nextV = v + (dt / 6) * (s1.dvDt + 2 * s2.dvDt + 2 * s3.dvDt + s4.dvDt);
+    const nextZ = Math.min(1.0, z + (dt / 6) * (s1.dzDt + 2 * s2.dzDt + 2 * s3.dzDt + s4.dzDt));
+    const nextT = t + dt;
 
-    t += dt;
-
-    // Record sample steps for telemetry curves
-    if (stepCount % sampleInterval === 0 || x >= barrelLengthM) {
+    if (nextX >= barrelLengthM && nextX > prevX) {
+      // Interpolate exact muzzle exit across the final step
+      const frac = (barrelLengthM - prevX) / (nextX - prevX);
+      x = barrelLengthM;
+      v = prevV + frac * (nextV - prevV);
+      z = Math.min(1.0, prevZ + frac * (nextZ - prevZ));
+      t = prevT + frac * dt;
+      const exitState = evaluateState(x, v, z, hasStarted);
+      lastPressurePa = exitState.pressurePa;
+      if (exitState.pressurePa > maxPressurePa) {
+        maxPressurePa = exitState.pressurePa;
+        maxPressureTravelM = x;
+        maxPressureTimeS = t;
+      }
       steps.push({
         time_ms: Number((t * 1000).toFixed(4)),
         bullet_travel_in: Number((x / 0.0254).toFixed(3)),
         bullet_travel_mm: Number((x * 1000).toFixed(2)),
         bullet_velocity_fps: Math.round(mpsToFps(v)),
         bullet_velocity_mps: Math.round(v),
-        chamber_pressure_psi: Math.round(barToPsi(pBar)),
-        chamber_pressure_bar: Math.round(pBar),
+        chamber_pressure_psi: Math.round(barToPsi(exitState.pBar)),
+        chamber_pressure_bar: Math.round(exitState.pBar),
         propellant_burnt_pct: Number((z * 100).toFixed(1)),
-        gas_temp_k: Math.round(2200 - 800 * (x / barrelLengthM)),
-        acceleration_g: Math.round((netForceN / effectiveMassKg) / 9.80665),
+        gas_temp_k: Math.round(exitState.gasTempK),
+        acceleration_g: Math.round(exitState.accelMs2 / 9.80665),
+      });
+      break;
+    }
+
+    x = nextX;
+    v = nextV;
+    z = nextZ;
+    t = nextT;
+
+    if (stepCount % sampleInterval === 0) {
+      steps.push({
+        time_ms: Number((t * 1000).toFixed(4)),
+        bullet_travel_in: Number((x / 0.0254).toFixed(3)),
+        bullet_travel_mm: Number((x * 1000).toFixed(2)),
+        bullet_velocity_fps: Math.round(mpsToFps(v)),
+        bullet_velocity_mps: Math.round(v),
+        chamber_pressure_psi: Math.round(barToPsi(s1.pBar)),
+        chamber_pressure_bar: Math.round(s1.pBar),
+        propellant_burnt_pct: Number((z * 100).toFixed(1)),
+        gas_temp_k: Math.round(s1.gasTempK),
+        acceleration_g: Math.round(s1.accelMs2 / 9.80665),
       });
     }
   }
@@ -186,23 +353,21 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   const maxPressureBar = maxPressurePa / 1e5;
   const maxPressurePsi = barToPsi(maxPressureBar);
   const muzzleVelocityFps = mpsToFps(v);
-  const muzzleEnergyJoules = 0.5 * bulletMassKg * Math.pow(v, 2);
+  const muzzleEnergyJoules = 0.5 * bulletMassKg * v * v;
   const muzzleEnergyFtLbs = joulesToFtLbs(muzzleEnergyJoules);
-  const muzzlePressureBar = pPa / 1e5;
+  const muzzlePressureBar = lastPressurePa / 1e5;
   const muzzlePressurePsi = barToPsi(muzzlePressureBar);
   const barrelTimeMs = t * 1000;
-  const totalChemicalEnergyJ = chargeMassKg * propellant.heat_of_explosion_j_g * 1000;
-  const ballisticEfficiencyPct = totalChemicalEnergyJ > 0 ? (muzzleEnergyJoules / totalChemicalEnergyJ) * 100 : 0;
+  const totalChemicalEnergyJ = chargeMassKg * safeQexJG * 1000;
+  const ballisticEfficiencyPct =
+    totalChemicalEnergyJ > 0 ? (muzzleEnergyJoules / totalChemicalEnergyJ) * 100 : 0;
 
-  // Safety Status Determination
-  const mapBar = cartridge.max_pressure_bar;
+  const margin = (maxPressureBar / safeMapBar) * 100;
   let pressure_status: SafetyStatus = 'safe';
-  const margin = (maxPressureBar / mapBar) * 100;
-
-  if (maxPressureBar > mapBar * 1.02) {
-    pressure_status = 'danger'; // Exceeds SAAMI/CIP Maximum Allowable Pressure
-  } else if (maxPressureBar >= mapBar * 0.94) {
-    pressure_status = 'caution'; // Near maximum threshold (94% - 102%)
+  if (maxPressureBar > safeMapBar) {
+    pressure_status = 'danger';
+  } else if (margin >= mapWarnThresholdPct) {
+    pressure_status = 'caution';
   }
 
   return {
@@ -227,13 +392,10 @@ export function simulateInteriorBallistics(input: BallisticsInput): SimulationRe
   };
 }
 
-/**
- * Generates an incremental charge ladder (-10% to +5% in standard steps).
- */
 export function generateChargeLadder(baseInput: BallisticsInput): ChargeLadderStep[] {
   const steps: ChargeLadderStep[] = [];
   const baseCharge = baseInput.chargeGrains;
-  const stepSize = baseCharge > 50 ? 0.5 : 0.3;
+  const stepSize = baseCharge > 50 ? 0.5 : baseCharge < 12 ? 0.1 : 0.3;
 
   for (let delta = -8; delta <= 4; delta++) {
     const charge = Number((baseCharge + delta * stepSize).toFixed(1));
@@ -260,9 +422,6 @@ export function generateChargeLadder(baseInput: BallisticsInput): ChargeLadderSt
   return steps;
 }
 
-/**
- * Propellant Ranking Matrix: Tests all propellants and finds optimum charge up to Pmax.
- */
 export function rankPropellantsForLoad(
   baseInput: Omit<BallisticsInput, 'propellant' | 'chargeGrains'>,
   propellants: PropellantSpec[]
@@ -270,27 +429,28 @@ export function rankPropellantsForLoad(
   const results: PropellantRankingItem[] = [];
   const caseWaterGr = baseInput.cartridge.overflow_capacity_gr_h2o;
   const targetPressureBar = baseInput.cartridge.max_pressure_bar * 0.98;
+  // Use coarser 5us RK4 step during multi-powder binary search for responsiveness, then final solve at full precision
+  const searchOptions: SolverOptions = {
+    ...baseInput.solverOptions,
+    odeTimeStepUs: Math.max(5.0, baseInput.solverOptions?.odeTimeStepUs ?? 2.5),
+  };
 
   for (const prop of propellants) {
-    // Dynamic starting bounds scaled to cartridge water capacity & powder bulk density
-    const maxEstimatedCharge = Math.max(caseWaterGr * prop.bulk_density_g_cm3 * 1.05, 5.0);
-    let lowCharge = Math.max(caseWaterGr * 0.08, 0.5);
+    const maxEstimatedCharge = Math.max(caseWaterGr * (prop.bulk_density_g_cm3 || 0.92) * 1.05, 5.0);
+    let lowCharge = Math.max(caseWaterGr * 0.05, 0.5);
     let highCharge = maxEstimatedCharge;
-    let bestResult: SimulationResult | null = null;
     let bestCharge = lowCharge;
 
-    // Binary search for charge that reaches ~98% of SAAMI/CIP Pmax
     for (let iter = 0; iter < 8; iter++) {
       const testCharge = (lowCharge + highCharge) / 2;
       const sim = simulateInteriorBallistics({
         ...baseInput,
         propellant: prop,
         chargeGrains: testCharge,
+        solverOptions: searchOptions,
       });
 
-      bestResult = sim;
       bestCharge = testCharge;
-
       if (sim.max_pressure_bar < targetPressureBar) {
         lowCharge = testCharge;
       } else {
@@ -298,35 +458,38 @@ export function rankPropellantsForLoad(
       }
     }
 
-    // Include all evaluated propellants with calculated safety & suitability status
-    if (bestResult) {
-      let status: SafetyStatus = bestResult.pressure_status;
-      if (bestResult.loading_density_pct > 105 || bestResult.loading_density_pct < 65 || bestResult.propellant_burnt_pct < 85) {
-        if (status === 'safe') status = 'caution';
-      }
+    const bestResult = simulateInteriorBallistics({
+      ...baseInput,
+      propellant: prop,
+      chargeGrains: Number(bestCharge.toFixed(1)),
+    });
 
-      results.push({
-        propellant_id: prop.id,
-        propellant_name: prop.name,
-        manufacturer: prop.manufacturer,
-        max_velocity_fps: bestResult.muzzle_velocity_fps,
-        charge_at_pmax_grains: Number(bestCharge.toFixed(1)),
-        pressure_bar: bestResult.max_pressure_bar,
-        fill_ratio_pct: bestResult.loading_density_pct,
-        burn_pct: bestResult.propellant_burnt_pct,
-        barrel_time_ms: bestResult.barrel_time_ms,
-        status,
-      });
+    let status: SafetyStatus = bestResult.pressure_status;
+    if (
+      bestResult.loading_density_pct > 105 ||
+      bestResult.loading_density_pct < 65 ||
+      bestResult.propellant_burnt_pct < 85
+    ) {
+      if (status === 'safe') status = 'caution';
     }
+
+    results.push({
+      propellant_id: prop.id,
+      propellant_name: prop.name,
+      manufacturer: prop.manufacturer,
+      max_velocity_fps: bestResult.muzzle_velocity_fps,
+      charge_at_pmax_grains: Number(bestCharge.toFixed(1)),
+      pressure_bar: bestResult.max_pressure_bar,
+      fill_ratio_pct: bestResult.loading_density_pct,
+      burn_pct: bestResult.propellant_burnt_pct,
+      barrel_time_ms: bestResult.barrel_time_ms,
+      status,
+    });
   }
 
-  // Sort descending by maximum safe muzzle velocity
   return results.sort((a, b) => b.max_velocity_fps - a.max_velocity_fps);
 }
 
-/**
- * Chronograph Truing Solver: Solves for calibrated Ba burn factor to match measured chronograph fps.
- */
 export function calibrateBaForChronograph(
   baseInput: BallisticsInput,
   measuredVelocityFps: number
@@ -337,7 +500,7 @@ export function calibrateBaForChronograph(
 
   for (let iter = 0; iter < 12; iter++) {
     const midBa = (lowBa + highBa) / 2;
-    const testOffset = ((midBa / baseInput.propellant.burn_rate_ba) - 1) * 100;
+    const testOffset = (midBa / baseInput.propellant.burn_rate_ba - 1) * 100;
 
     const sim = simulateInteriorBallistics({
       ...baseInput,
@@ -352,7 +515,7 @@ export function calibrateBaForChronograph(
     }
   }
 
-  const offsetPct = Number((((bestBa / baseInput.propellant.burn_rate_ba) - 1) * 100).toFixed(2));
+  const offsetPct = Number(((bestBa / baseInput.propellant.burn_rate_ba - 1) * 100).toFixed(2));
   return {
     calibratedBa: Number(bestBa.toFixed(4)),
     offsetPct,

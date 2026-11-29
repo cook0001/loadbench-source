@@ -1,15 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  X, 
-  BookOpen, 
-  Search, 
-  Crosshair, 
-  Flame, 
-  Sparkles, 
-  Activity, 
-  Layers, 
-  FileUp, 
-  Scale
+import {
+  X,
+  BookOpen,
+  Search,
+  Crosshair,
+  Flame,
+  Sparkles,
+  Activity,
+  Layers,
+  FileUp,
+  Scale,
 } from 'lucide-react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
@@ -22,232 +22,273 @@ interface UserManualModalProps {
 interface ManualSection {
   id: string;
   title: string;
+  searchText: string;
   icon: React.ReactNode;
   content: React.ReactNode;
 }
 
-export const UserManualModal: React.FC<UserManualModalProps> = ({ 
-  isOpen, 
+const REPO_URL = 'https://github.com/cook0001/loadbench-source';
+const WILDCAT_URL = 'https://github.com/cook0001/wildcat-studio';
+
+export const UserManualModal: React.FC<UserManualModalProps> = ({
+  isOpen,
   onClose,
-  onOpenLicense 
+  onOpenLicense,
 }) => {
   const [activeSectionId, setActiveSectionId] = useState<string>('quickstart');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const sections: ManualSection[] = useMemo(() => [
-    {
-      id: 'quickstart',
-      title: '1. Quick Start Workflow',
-      icon: <Crosshair size={14} />,
-      content: (
-        <div>
-          <h4>Quick Start &amp; Primary Workflow</h4>
-          <p>
-            LoadBench Studio models high-pressure propellant combustion and projectile bore acceleration in real-time. Follow this standard 4-step sequence:
-          </p>
-          <ol className="license-list">
-            <li><strong>Select Cartridge:</strong> Choose from the verified 385+ centerfire database or click <code>File &gt; Open Cartridge...</code> to ingest a custom wildcat design (<code>.wildcat</code>) from Wildcat Studio.</li>
-            <li><strong>Configure Projectile:</strong> In Deck 2 (<em>Projectile &amp; Seating</em>), pick your bullet from the 1,120+ projectile database or define custom diameter, weight, and bearing surface length. Adjust seating depth into the neck.</li>
-            <li><strong>Select Propellant &amp; Charge:</strong> In Deck 3 (<em>Propellant Charge</em>), select your powder from 180+ smokeless propellants and enter target charge weight in grains (or grams).</li>
-            <li><strong>Inspect Telemetry &amp; Dual Curves:</strong> Observe peak chamber pressure (bar / psi), muzzle velocity (fps / mps), burn percentage, and safety threshold badges in real-time.</li>
-          </ol>
-        </div>
-      ),
-    },
-    {
-      id: 'ballistics',
-      title: '2. Interior Ballistics Theory',
-      icon: <Sparkles size={14} />,
-      content: (
-        <div>
-          <h4>Noble-Abel Thermodynamic Equation of State</h4>
-          <p>
-            LoadBench calculates high-pressure propellant gas expansion behind the accelerating bullet using the Noble-Abel equation of state, which accounts for the finite physical volume of gas molecules (covolume):
-          </p>
-          <div className="license-code-block">
-            P · (V - η · mg) = mg · (R / M) · Tg
+  const openExternal = (url: string) => {
+    openUrl(url).catch(() => {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+  };
+
+  const sections: ManualSection[] = useMemo(
+    () => [
+      {
+        id: 'quickstart',
+        title: '1. Quick Start',
+        searchText:
+          'quick start workflow select cartridge projectile bullet seating propellant charge weight telemetry curves saami cip',
+        icon: <Crosshair size={14} />,
+        content: (
+          <div>
+            <h4>Quick Start Workflow</h4>
+            <p>Follow these four steps to configure and simulate a load:</p>
+            <ol className="license-list">
+              <li>
+                <strong>Select Cartridge:</strong> Click the active cartridge selector in the toolbar or press{' '}
+                <code>Cmd/Ctrl+O</code> to search the 385-cartridge catalog, or import a custom <code>.wildcat</code> /{' '}
+                <code>.vol</code> file.
+              </li>
+              <li>
+                <strong>Configure Projectile:</strong> In Deck 2, select a bullet from the 1,120-entry catalog and adjust weight, seating depth, rifling twist, and leade engagement.
+              </li>
+              <li>
+                <strong>Select Propellant &amp; Charge:</strong> In Deck 3, choose a powder from the 181-propellant database and set the charge weight or open the Safe Charge Solver.
+              </li>
+              <li>
+                <strong>Review Pressure &amp; Velocity:</strong> Inspect peak chamber pressure, muzzle velocity, burn completion, recoil, stability (Sg), and the dual-axis pressure/velocity plot.
+              </li>
+            </ol>
           </div>
-          <ul className="license-list">
-            <li><strong>P:</strong> Instantaneous chamber gas pressure (bar / psi).</li>
-            <li><strong>V:</strong> Free volume behind the bullet base as it advances down the rifled bore.</li>
-            <li><strong>η (Covolume):</strong> Incompressible molecular volume of combustion gases (typically 0.85–1.05 cm³/g).</li>
-            <li><strong>Vieille's Law:</strong> Propellant web regression rate: <code>r = Ba · P^α · φ(z)</code>.</li>
-            <li><strong>Lagrange Kinetic Energy Partition:</strong> Models the 1/3 powder charge mass accelerating along with the gas column.</li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      id: 'curves',
-      title: '3. Interpreting Pressure & Velocity Curves',
-      icon: <Activity size={14} />,
-      content: (
-        <div>
-          <h4>Dual-Axis Telemetry Canvas</h4>
-          <p>
-            The central Canvas renders two simultaneous physical curves across the full length of projectile bore travel:
-          </p>
-          <ul className="license-list">
-            <li><strong>Chamber Pressure P(x) [Red]:</strong> Rises sharply as propellant deflagration begins, peaks within 1.0" to 2.5" of bullet movement, and rapidly decays as bore volume expansion outpaces gas generation.</li>
-            <li><strong>Muzzle Velocity V(x) [Cyan]:</strong> Demonstrates steep acceleration through the high-pressure peak region, progressively flattening toward the muzzle crown.</li>
-          </ul>
-          <div className="manual-callout-box">
-            <strong>Safety Threshold Badges:</strong>
-            <span>• <strong>Safe (Green):</strong> Peak pressure below 95% of SAAMI/C.I.P. Maximum Average Pressure (MAP).</span>
-            <span>• <strong>Caution (Amber):</strong> 95% to 100% of MAP. Near maximum proof limits.</span>
-            <span>• <strong>Danger (Red):</strong> Exceeds MAP. Severe risk of case head extrusion or firearm rupture.</span>
+        ),
+      },
+      {
+        id: 'ballistics',
+        title: '2. Interior Ballistics',
+        searchText:
+          'noble-abel equation of state covolume vieille burning law form factor rk4 runge-kutta lagrange gas inertia heat loss',
+        icon: <Sparkles size={14} />,
+        content: (
+          <div>
+            <h4>Noble-Abel &amp; RK4 Interior Ballistics</h4>
+            <p>
+              LoadBench integrates projectile motion and propellant combustion using a 4th-order Runge-Kutta (RK4) solver with configurable time step (<code>dt</code>), Lagrange gas inertia factor, and barrel heat-loss percentage in Settings.
+            </p>
+            <div className="license-code-block">
+              P · (V - η · m_g) = (γ - 1) · E_net &nbsp;|&nbsp; dz/dt = Ba · P^α · φ(z)
+            </div>
+            <ul className="license-list">
+              <li><strong>P:</strong> Chamber gas pressure (psi, bar, or MPa).</li>
+              <li><strong>V:</strong> Instantaneous free volume behind the projectile base.</li>
+              <li><strong>η (Covolume):</strong> Incompressible molecular volume of combustion gas (0.85–1.05 cm³/g).</li>
+              <li><strong>φ(z):</strong> Propellant grain geometry form function (tubular, 7-perf progressive, spherical, flake).</li>
+              <li><strong>Lagrange factor:</strong> Fraction of burnt powder mass accelerated alongside the projectile (default 1/3).</li>
+            </ul>
           </div>
-        </div>
-      ),
-    },
-    {
-      id: 'primers',
-      title: '4. Primer Brisance & Starting Resistance',
-      icon: <Flame size={14} />,
-      content: (
-        <div>
-          <h4>Primer Ignition Dynamics &amp; Shot Start P0</h4>
-          <p>
-            Primers detonate before the main propellant charge deflagrates, establishing initial chamber pre-pressurization and driving the bullet into the rifling leade:
-          </p>
-          <ul className="license-list">
-            <li><strong>Small Pistol / Magnum:</strong> 140–185 bar initial impulse.</li>
-            <li><strong>Large Pistol / Magnum:</strong> 160–210 bar initial impulse.</li>
-            <li><strong>Small Rifle / Magnum:</strong> 220–280 bar initial impulse.</li>
-            <li><strong>Large Rifle / Magnum:</strong> 250–330 bar initial impulse.</li>
-            <li><strong>Touching Lands (+150 bar):</strong> Seating bullets into direct contact with the rifling lands creates an instantaneous mechanical engraving spike.</li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      id: 'obt',
-      title: '5. Optimal Barrel Time (OBT) Harmonics',
-      icon: <Activity size={14} />,
-      content: (
-        <div>
-          <h4>Chris Long Optimal Barrel Time (OBT) Formulation</h4>
-          <p>
-            Upon ignition, an acoustic stress wave travels longitudinally through the barrel steel at the speed of sound in ordnance steel (~19,700 ft/s). As this pulse reflects between breech and muzzle, the muzzle crown minutely expands and contracts.
-          </p>
-          <p>
-            <strong>OBT Harmonic Nodes</strong> identify the quiescent intervals when muzzle crown expansion is at rest. Adjusting powder charge weight so the projectile exits during an OBT node yields minimum dispersion and exceptional group consistency.
-          </p>
-        </div>
-      ),
-    },
-    {
-      id: 'interchange',
-      title: '6. File Interchange & Drag-and-Drop',
-      icon: <FileUp size={14} />,
-      content: (
-        <div>
-          <h4>Universal File Ingestion &amp; Export</h4>
-          <p>
-            LoadBench features native OS file associations and universal multi-format ingestion:
-          </p>
-          <ul className="license-list">
-            <li><strong>Native LoadBench Recipes (<code>.loadbench</code>, <code>.ldb</code>):</strong> Complete load development recipes with all parameters and diagnostic telemetry.</li>
-            <li><strong>Wildcat Studio Specifications (<code>.wildcat</code>, <code>.wcs</code>):</strong> Custom wildcat cartridge drawings and 1,000-slice Simpson capacity data.</li>
-            <li><strong>QuickLOAD Data (<code>.vol</code>, <code>.qdf</code>):</strong> Volumetric centerfire records and propellant burn rate constants.</li>
-            <li><strong>RangeStudio Export:</strong> Export calculated velocity, bullet weight, and ballistic coefficients directly into RangeStudio for 4th-order Runge-Kutta trajectory modeling.</li>
-          </ul>
-          <div className="manual-callout-box">
-            <strong>Window Drag-and-Drop:</strong> Drag any <code>.loadbench</code>, <code>.wildcat</code>, or <code>.vol</code> file directly onto the LoadBench window to instantly load the specification.
+        ),
+      },
+      {
+        id: 'curves',
+        title: '3. Telemetry & Safety',
+        searchText:
+          'pressure curve velocity curve burn ratio safe caution overpressure danger map saami cip threshold',
+        icon: <Activity size={14} />,
+        content: (
+          <div>
+            <h4>Pressure, Velocity &amp; Safety Thresholds</h4>
+            <p>
+              The chart plots chamber pressure P(x), projectile velocity V(x), propellant burn Z(x), and optional OBT harmonic nodes against bore travel. Hover anywhere along the chart to inspect exact values.
+            </p>
+            <div className="manual-callout-box">
+              <strong>MAP Safety Thresholds:</strong>
+              <span>• Safe: Peak pressure below the configured caution threshold (default 95% MAP).</span>
+              <span>• Near Max (Caution): Peak pressure between the caution threshold and 100.0% MAP.</span>
+              <span>• Overpressure (Danger): Peak pressure strictly above 100.0% MAP. Reduce charge.</span>
+            </div>
           </div>
-        </div>
-      ),
-    },
-    {
-      id: 'ecosystem',
-      title: '7. Precision Firearms Ecosystem',
-      icon: <Layers size={14} />,
-      content: (
-        <div>
-          <h4>Unified Ballistic Architecture</h4>
-          <p>
-            LoadBench is an integral pillar of the precision firearms software ecosystem:
-          </p>
-          <ul className="license-list">
-            <li><strong><a href="https://armstrader.store" target="_blank" rel="noreferrer" onClick={(e) => { e.preventDefault(); openUrl('https://armstrader.store'); }}>ArmsTrader (armstrader.store)</a>:</strong> Free digital utility suite (Firearm Bill of Sale Generator, Nationwide FFL Finder, Shooting Range Locator, Gun Laws Directory).</li>
-            <li><strong><a href="https://armstrader.store/wildcat-studio" target="_blank" rel="noreferrer" onClick={(e) => { e.preventDefault(); openUrl('https://armstrader.store/wildcat-studio'); }}>Wildcat Studio</a>:</strong> 2D vector CAD cartridge design, chamber reamers &amp; cutaway telemetry.</li>
-            <li><strong><a href="https://armstrader.store/rangestudio" target="_blank" rel="noreferrer" onClick={(e) => { e.preventDefault(); openUrl('https://armstrader.store/rangestudio'); }}>RangeStudio</a>:</strong> Exterior ballistics, 4th-order Runge-Kutta trajectory engine &amp; optical reticle simulator.</li>
-            <li><strong><a href="https://armstrader.store/companion" target="_blank" rel="noreferrer" onClick={(e) => { e.preventDefault(); openUrl('https://armstrader.store/companion'); }}>ArmoryVault Companion</a>:</strong> Offline mobile barcode scanner and encrypted LAN vault sync.</li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      id: 'legal',
-      title: '8. Legal Terms & Reloading Advisory',
-      icon: <Scale size={14} />,
-      content: (
-        <div>
-          <h4>Software License &amp; Safety Terms</h4>
-          <p>
-            LoadBench Studio is open-source software licensed under the BSD 3-Clause License for cartridge calculation and interior ballistics modeling.
-          </p>
-          <div className="manual-callout-box">
-            <strong>Safety Reminder:</strong> Always reduce starting powder charges by at least 10% below any estimated maximum. Computer simulations can never replace certified piezoelectric transducer proof testing.
+        ),
+      },
+      {
+        id: 'primers',
+        title: '4. Primer Dynamics',
+        searchText:
+          'primer brisance initial pressure pre-impulse cup thickness small pistol large rifle magnum touching lands shot start p0',
+        icon: <Flame size={14} />,
+        content: (
+          <div>
+            <h4>Primer Brisance &amp; Shot-Start Pressure (P0)</h4>
+            <p>
+              The built-in catalog includes 109 centerfire metallic primers across 15 manufacturers (Small Pistol, Large Pistol, Small Rifle, Large Rifle, and .50 BMG).
+            </p>
+            <ul className="license-list">
+              <li><strong>Pre-impulse pressure:</strong> Modeled from 18 to 80 bar scaled by usable chamber volume, plus primer brisance flash factor.</li>
+              <li><strong>Cup thickness advisory:</strong> Warns when thin-cup rifle primers (≤0.020&quot;) are paired with cartridges rated at ≥60,000 psi.</li>
+              <li><strong>Touching lands (+150 bar):</strong> Adds mechanical engraving resistance when the bullet ogive contacts the rifling leade.</li>
+              <li><strong>Monolithic engraving P0:</strong> Configurable in Settings (default 380 bar) for solid-copper bullets.</li>
+            </ul>
           </div>
-          {onOpenLicense && (
-            <button
-              onClick={() => {
-                onClose();
-                onOpenLicense();
-              }}
-              className="btn-action"
-            >
-              <Scale size={13} color="var(--accent-cyan)" />
-              <span>View Full Software License &amp; Legal Disclaimers →</span>
-            </button>
-          )}
-        </div>
-      ),
-    },
-  ], [onClose, onOpenLicense]);
+        ),
+      },
+      {
+        id: 'obt',
+        title: '5. OBT & Exterior Trajectory',
+        searchText:
+          'chris long optimal barrel time obt acoustic nodes harmonic exterior trajectory g1 g7 brl drag table zero wind drift',
+        icon: <Activity size={14} />,
+        content: (
+          <div>
+            <h4>Optimal Barrel Time (OBT) &amp; G1/G7 Trajectories</h4>
+            <p>
+              OBT nodes follow Chris Long&apos;s odd/even barrel-length equations (for a 24&quot; barrel: Node 1 at 0.8160 ms through Node 7 at 1.4343 ms). Aligning simulated barrel transit time with an acoustic node minimizes muzzle crown deflection at bullet exit.
+            </p>
+            <p>
+              The exterior trajectory calculator integrates point-mass flight with RK4 against standard BRL G1 and G7 Mach-vs-Cd drag tables, using the ambient temperature and barometric pressure configured in Settings.
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: 'interchange',
+        title: '6. File Interchange',
+        searchText:
+          'file interchange loadbench ldb wildcat wcs vol qdf pro bul csv json drag and drop import export',
+        icon: <FileUp size={14} />,
+        content: (
+          <div>
+            <h4>File Interchange &amp; Drag-and-Drop</h4>
+            <ul className="license-list">
+              <li><strong>LoadBench Recipes (<code>.loadbench</code>, <code>.ldb</code>):</strong> Full JSON snapshots preserving complete cartridge, projectile, propellant, primer, and simulation parameters.</li>
+              <li><strong>Wildcat Studio (<code>.wildcat</code>, <code>.wcs</code>, <code>.qdf</code>):</strong> Direct import and export of custom cartridge geometry and water capacity.</li>
+              <li><strong>CSV Tables (<code>.vol</code>, <code>.pro</code>, <code>.bul</code>):</strong> Quote-aware CSV import for cartridges, propellants, and projectiles.</li>
+              <li><strong>Window Drag-and-Drop:</strong> Drop any supported file (up to 2 MB) directly onto the LoadBench window to load it.</li>
+            </ul>
+          </div>
+        ),
+      },
+      {
+        id: 'project',
+        title: '7. Updates & Repository',
+        searchText:
+          'github releases updates auto updater offline privacy wildcat studio source code bsd license',
+        icon: <Layers size={14} />,
+        content: (
+          <div>
+            <h4>Local-First Privacy, Updates &amp; Source</h4>
+            <p>
+              All ballistics calculations, custom catalogs, and saved recipes stay strictly on your machine. LoadBench checks GitHub Releases optionally for signed desktop updates and never forces installation or restarts.
+            </p>
+            <ul className="license-list">
+              <li>
+                <a
+                  href={REPO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openExternal(REPO_URL);
+                  }}
+                >
+                  LoadBench Source &amp; Releases (GitHub)
+                </a>
+              </li>
+              <li>
+                <a
+                  href={WILDCAT_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openExternal(WILDCAT_URL);
+                  }}
+                >
+                  Wildcat Studio (GitHub)
+                </a>
+              </li>
+            </ul>
+          </div>
+        ),
+      },
+      {
+        id: 'legal',
+        title: '8. License & Safety',
+        searchText: 'bsd-3-clause open source license safety disclaimer 10 percent reduction liability',
+        icon: <Scale size={14} />,
+        content: (
+          <div>
+            <h4>License &amp; Reloading Safety</h4>
+            <p>
+              LoadBench is licensed under the BSD 3-Clause License. Always reduce starting loads by at least 10% below maximum estimates and cross-check published reloading manuals before loading live ammunition.
+            </p>
+            {onOpenLicense && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenLicense();
+                }}
+                className="btn btn-secondary"
+              >
+                <Scale size={13} />
+                <span>Open License &amp; Safety Advisory</span>
+              </button>
+            )}
+          </div>
+        ),
+      },
+    ],
+    [onClose, onOpenLicense]
+  );
 
   const filteredSections = useMemo(() => {
-    if (!searchQuery.trim()) return sections;
-    const q = searchQuery.toLowerCase();
-    return sections.filter(s => s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q));
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sections;
+    return sections.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.id.toLowerCase().includes(q) ||
+        s.searchText.includes(q)
+    );
   }, [sections, searchQuery]);
 
   const activeSection = useMemo(() => {
-    return sections.find(s => s.id === activeSectionId) || sections[0];
-  }, [sections, activeSectionId]);
+    const found = filteredSections.find((s) => s.id === activeSectionId);
+    return found || filteredSections[0] || sections[0];
+  }, [filteredSections, sections, activeSectionId]);
 
   if (!isOpen) return null;
 
   return (
-    <div 
-      className="modal-overlay" 
+    <div
+      className="modal-overlay"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div 
-        className="modal-content manual-modal-content" 
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
+      <div className="modal-content manual-modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title">
-            <BookOpen size={16} color="var(--accent-cyan)" />
-            <span>LoadBench Studio — User Manual &amp; Interior Ballistics Guide</span>
+            <BookOpen size={16} className="accent-icon" />
+            <span>LoadBench User Manual</span>
           </div>
-          <button 
-            onClick={onClose} 
-            className="btn-icon"
-            aria-label="Close User Manual"
-          >
+          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close user manual">
             <X size={16} />
           </button>
         </div>
 
-        {/* Layout */}
         <div className="manual-layout">
-          {/* Sidebar */}
           <div className="manual-sidebar">
             <div className="manual-search-box">
               <Search size={12} className="manual-search-icon" />
@@ -255,41 +296,39 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search topics..."
+                placeholder="Search manual..."
                 className="manual-search-input"
               />
             </div>
 
             <div className="manual-nav-list">
-              {filteredSections.map(s => {
-                const isActive = s.id === activeSection.id;
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => setActiveSectionId(s.id)}
-                    className={`manual-nav-item ${isActive ? 'active' : ''}`}
-                  >
-                    {s.icon}
-                    <span>{s.title}</span>
-                  </button>
-                );
-              })}
+              {filteredSections.length > 0 ? (
+                filteredSections.map((s) => {
+                  const isActive = s.id === activeSection.id;
+                  return (
+                    <button
+                      type="button"
+                      key={s.id}
+                      onClick={() => setActiveSectionId(s.id)}
+                      className={`manual-nav-item ${isActive ? 'active' : ''}`}
+                    >
+                      {s.icon}
+                      <span>{s.title}</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <div className="muted-caption empty-pad">No matching topics.</div>
+              )}
             </div>
           </div>
 
-          {/* Reading Panel */}
-          <div className="manual-content-view">
-            {activeSection.content}
-          </div>
+          <div className="manual-content-view">{activeSection.content}</div>
         </div>
 
-        {/* Footer */}
         <div className="modal-footer">
-          <button 
-            onClick={onClose} 
-            className="btn-primary"
-          >
-            Close Manual
+          <button type="button" onClick={onClose} className="btn btn-primary">
+            Close
           </button>
         </div>
       </div>

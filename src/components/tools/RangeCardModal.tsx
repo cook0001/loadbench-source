@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Printer } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CartridgeSpec } from '../../types/cartridge';
@@ -6,7 +6,18 @@ import { ProjectileSpec } from '../../types/projectile';
 import { PropellantSpec } from '../../types/propellant';
 import { PrimerSpec } from '../../types/primer';
 import { SimulationResult } from '../../types/ballistics';
+import { PressureUnit } from '../../types/settings';
 import { calculateDownrangeTrajectory } from '../../utils/trajectoryEngine';
+import {
+  formatPressure,
+  formatVelocity,
+  formatEnergy,
+  formatWeight,
+  formatLength,
+  fpsToMps,
+  ftLbsToJoules,
+  inchesToMm,
+} from '../../utils/formatters';
 
 interface RangeCardModalProps {
   isOpen: boolean;
@@ -20,6 +31,11 @@ interface RangeCardModalProps {
   barrelLengthInches: number;
   result: SimulationResult;
   isMetric: boolean;
+  pressureUnit?: PressureUnit;
+  ambientTempF?: number;
+  ambientPressureInHg?: number;
+  defaultTargetRifle?: string;
+  defaultLotPrefix?: string;
 }
 
 export const RangeCardModal: React.FC<RangeCardModalProps> = ({
@@ -33,302 +49,281 @@ export const RangeCardModal: React.FC<RangeCardModalProps> = ({
   primer,
   barrelLengthInches,
   result,
+  isMetric,
+  pressureUnit,
+  ambientTempF = 59,
+  ambientPressureInHg = 29.92,
+  defaultTargetRifle = '',
+  defaultLotPrefix = 'LB-',
 }) => {
-  const [lotNumber, setLotNumber] = useState<string>(`LB-${Date.now().toString().slice(-6)}`);
+  const [lotNumber, setLotNumber] = useState<string>(
+    `${defaultLotPrefix}${Date.now().toString().slice(-6)}`
+  );
   const [sessionDate, setSessionDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [firearmName, setFirearmName] = useState<string>('Custom Precision Rifle');
-  const [rangeName, setRangeName] = useState<string>('Benchrest Range 1');
+  const [firearmName, setFirearmName] = useState<string>(defaultTargetRifle || 'Precision Rifle');
+  const [rangeName, setRangeName] = useState<string>('Range 1');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const printAreaRef = useRef<HTMLDivElement>(null);
 
-  // 100-500 yard trajectory calculation
-  const trajectory = calculateDownrangeTrajectory({
-    muzzleVelocityFps: result.muzzle_velocity_fps,
-    bc: projectile.bc_g7 || projectile.bc_g1 || 0.400,
-    dragModel: projectile.bc_g7 ? 'G7' : 'G1',
-    sightHeightInches: 1.75,
-    zeroRangeYards: 100,
-    bulletWeightGrains: projectile.weight_grains,
-    windSpeedMph: 10,
-  });
+  const trajectory = useMemo(() => {
+    if (!isOpen) return null;
+    return calculateDownrangeTrajectory({
+      muzzleVelocityFps: result.muzzle_velocity_fps,
+      bc: projectile.bc_g7 || projectile.bc_g1 || 0.4,
+      dragModel: projectile.bc_g7 ? 'G7' : 'G1',
+      sightHeightInches: 1.75,
+      zeroRangeYards: 100,
+      maxRangeYards: 500,
+      stepYards: 100,
+      bulletWeightGrains: projectile.weight_grains,
+      windSpeedMph: 10,
+      ambientTempF,
+      ambientPressureInHg,
+    });
+  }, [isOpen, result.muzzle_velocity_fps, projectile, ambientTempF, ambientPressureInHg]);
 
-  const trajectorySamples = [100, 200, 300, 400, 500].map((dist) => {
-    const pt = trajectory.steps.find((t) => Math.abs(t.rangeYards - dist) < 15);
-    return {
-      dist,
-      dropInches: pt ? pt.dropInches.toFixed(1) : '-',
-      dropMoa: pt ? pt.elevationMoa.toFixed(2) : '-',
-      dropMil: pt ? pt.elevationMils.toFixed(2) : '-',
-      windInches: pt ? pt.windDriftInches.toFixed(1) : '-',
-      windMoa: pt ? pt.windDriftMoa.toFixed(2) : '-',
-      velocity: pt ? Math.round(pt.velocityFps) : '-',
-      energy: pt ? Math.round(pt.energyFtLbs) : '-',
-    };
-  });
+  const trajectorySamples = useMemo(() => {
+    if (!trajectory) return [];
+    return [100, 200, 300, 400, 500].map((dist) => {
+      const pt = trajectory.steps.find((t) => Math.abs(t.rangeYards - dist) < 15);
+      return {
+        dist,
+        dropDisplay: pt
+          ? isMetric
+            ? `${(inchesToMm(pt.dropInches) / 10).toFixed(1)} cm`
+            : `${pt.dropInches.toFixed(1)} in`
+          : '-',
+        dropMoa: pt ? pt.elevationMoa.toFixed(2) : '-',
+        dropMil: pt ? pt.elevationMils.toFixed(2) : '-',
+        windDisplay: pt
+          ? isMetric
+            ? `${(inchesToMm(pt.windDriftInches) / 10).toFixed(1)} cm`
+            : `${pt.windDriftInches.toFixed(1)} in`
+          : '-',
+        windMoa: pt ? pt.windDriftMoa.toFixed(2) : '-',
+        velocity: pt
+          ? isMetric
+            ? Math.round(fpsToMps(pt.velocityFps))
+            : Math.round(pt.velocityFps)
+          : '-',
+        energy: pt
+          ? isMetric
+            ? Math.round(ftLbsToJoules(pt.energyFtLbs))
+            : Math.round(pt.energyFtLbs)
+          : '-',
+      };
+    });
+  }, [trajectory, isMetric]);
 
   useEffect(() => {
-    if (isOpen) {
-      const qrPayload = JSON.stringify({
-        app: 'ArmoryVault',
-        source: 'LoadBench',
-        type: 'handload',
-        cal: cartridge.name,
-        bullet: `${projectile.weight_grains}gr ${projectile.name}`,
-        grain: projectile.weight_grains,
-        powder: `${propellant.name} ${chargeGrains}gr`,
-        powder_charge: chargeGrains,
-        primer: primer.name,
-        fps: Math.round(result.muzzle_velocity_fps),
-        psi: Math.round(result.max_pressure_psi),
-        lot: lotNumber,
-        count: 50,
-        notes: `LoadBench Range Card • Barrel: ${barrelLengthInches}" • Firearm: ${firearmName}`,
-      });
+    if (!isOpen) return;
+    const qrPayload = JSON.stringify({
+      source: 'LoadBench',
+      type: 'handload',
+      cal: cartridge.name,
+      bullet: `${projectile.weight_grains}gr ${projectile.name}`,
+      powder: `${propellant.name} ${chargeGrains}gr`,
+      primer: primer.name,
+      fps: Math.round(result.muzzle_velocity_fps),
+      psi: Math.round(result.max_pressure_psi),
+      lot: lotNumber,
+      firearm: firearmName,
+    });
 
-      QRCode.toDataURL(qrPayload, { width: 130, margin: 1 })
-        .then((url) => setQrDataUrl(url))
-        .catch((err) => console.error('Failed to generate QR code:', err));
-    }
-  }, [isOpen, cartridge, projectile, propellant, chargeGrains, primer, result, lotNumber, barrelLengthInches, firearmName]);
+    QRCode.toDataURL(qrPayload, { width: 130, margin: 1 })
+      .then((url) => setQrDataUrl(url))
+      .catch(() => setQrDataUrl(''));
+  }, [isOpen, cartridge, projectile, propellant, chargeGrains, primer, result, lotNumber, firearmName]);
 
   if (!isOpen) return null;
 
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const coal = cartridge.coal_in || (cartridge.case_length_in + projectile.length_in - seatingDepthInches);
+  const coal = cartridge.coal_in || cartridge.case_length_in + projectile.length_in - seatingDepthInches;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div 
-        className="modal-content" 
-        onClick={(e) => e.stopPropagation()} 
-        style={{ maxWidth: '880px', width: '95vw', height: '90vh', display: 'flex', flexDirection: 'column', padding: 0 }}
-      >
-        {/* Modal Header Controls (Hidden during print) */}
-        <div className="modal-header no-print" style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Printer size={18} color="var(--accent-cyan)" />
-            <div>
-              <div style={{ fontSize: '14px', fontWeight: 800, letterSpacing: '0.5px' }}>
-                Printable Benchrest Range Card &amp; Workup Target Sheet
-              </div>
-              <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                1-Page clipboard workup • 10-shot chrono logger • Downrange trajectory • ArmoryVault QR pairing
-              </div>
-            </div>
+    <div className="modal-overlay print-overlay" onClick={onClose}>
+      <div className="modal-content modal-xl print-container" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header no-print">
+          <div className="modal-title">
+            <Printer size={16} className="accent-icon" />
+            <span>Benchrest Range Card &amp; Chrono Sheet</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button
-              onClick={handlePrint}
-              className="btn-primary"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', padding: '6px 14px' }}
-            >
-              <Printer size={14} />
-              <span>Print / Save as PDF</span>
+          <div className="flex-row-gap-8">
+            <button type="button" onClick={() => window.print()} className="btn btn-primary">
+              <Printer size={13} />
+              <span>Print / Save PDF</span>
             </button>
-            <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
-              <X size={18} />
+            <button type="button" onClick={onClose} className="btn-icon" aria-label="Close range card">
+              <X size={16} />
             </button>
           </div>
         </div>
 
-        {/* Configuration Bar (Hidden during print) */}
-        <div className="no-print" style={{
-          padding: '8px 16px',
-          borderBottom: '1px solid var(--border-color)',
-          backgroundColor: 'var(--bg-secondary)',
-          display: 'flex',
-          gap: '12px',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          fontSize: '11px',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Lot #:</span>
+        <div className="modal-toolbar no-print">
+          <div className="flex-row-gap-6">
+            <span className="muted-caption">Lot:</span>
             <input
               type="text"
-              className="input-control"
-              style={{ width: '110px', fontSize: '11px', padding: '3px 6px' }}
+              className="input-control input-xs"
               value={lotNumber}
               onChange={(e) => setLotNumber(e.target.value)}
             />
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Firearm:</span>
+          <div className="flex-row-gap-6">
+            <span className="muted-caption">Firearm:</span>
             <input
               type="text"
-              className="input-control"
-              style={{ width: '160px', fontSize: '11px', padding: '3px 6px' }}
+              className="input-control input-sm"
               value={firearmName}
               onChange={(e) => setFirearmName(e.target.value)}
             />
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Range:</span>
+          <div className="flex-row-gap-6">
+            <span className="muted-caption">Range:</span>
             <input
               type="text"
-              className="input-control"
-              style={{ width: '140px', fontSize: '11px', padding: '3px 6px' }}
+              className="input-control input-sm"
               value={rangeName}
               onChange={(e) => setRangeName(e.target.value)}
             />
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Date:</span>
+          <div className="flex-row-gap-6">
+            <span className="muted-caption">Date:</span>
             <input
               type="date"
-              className="input-control"
-              style={{ width: '130px', fontSize: '11px', padding: '3px 6px' }}
+              className="input-control input-date"
               value={sessionDate}
               onChange={(e) => setSessionDate(e.target.value)}
             />
           </div>
         </div>
 
-        {/* Printable Range Card Sheet */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '20px', backgroundColor: '#ffffff', color: '#111827' }} ref={printAreaRef}>
-          <div style={{
-            border: '2px solid #111827',
-            padding: '16px',
-            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-          }}>
-            {/* Sheet Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111827', paddingBottom: '10px', marginBottom: '12px' }}>
+        <div className="print-sheet-scroll">
+          <div className="printable-sheet">
+            <div className="print-sheet-header">
               <div>
-                <div style={{ fontSize: '18px', fontWeight: 900, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-                  LoadBench • Precision Range Card &amp; Workup Sheet
-                </div>
-                <div style={{ fontSize: '11px', color: '#4b5563', marginTop: '2px' }}>
-                  Firearm: <strong>{firearmName}</strong> ({barrelLengthInches}" Barrel) • Range: <strong>{rangeName}</strong> • Date: <strong>{sessionDate}</strong>
+                <div className="print-title">LOADBENCH RANGE CARD &amp; WORKUP SHEET</div>
+                <div className="print-subtitle">
+                  Firearm: <strong>{firearmName}</strong> ({formatLength(barrelLengthInches, 1, isMetric)} bbl) •
+                  Range: <strong>{rangeName}</strong> • Date: <strong>{sessionDate}</strong>
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '13px', fontWeight: 800, fontFamily: 'monospace' }}>
-                  LOT #{lotNumber}
-                </div>
-                <div style={{ fontSize: '10px', color: '#4b5563' }}>
-                  Standard: {cartridge.standard}
-                </div>
+              <div className="print-meta-right">
+                <div className="print-lot">LOT #{lotNumber}</div>
+                <div className="print-subtitle">Standard: {cartridge.standard}</div>
               </div>
             </div>
 
-            {/* Load Specifications & Physics Overview */}
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 110px', gap: '12px', borderBottom: '1px solid #9ca3af', paddingBottom: '12px', marginBottom: '12px' }}>
-              {/* Load Components */}
-              <div style={{ fontSize: '11px', lineHeight: '1.6' }}>
+            <div className="print-card-summary">
+              <div className="print-spec-list">
                 <div><strong>Cartridge:</strong> {cartridge.name}</div>
-                <div><strong>Projectile:</strong> {projectile.weight_grains} gr {projectile.name} ({projectile.category || 'Match'})</div>
-                <div><strong>Propellant:</strong> {propellant.manufacturer} {propellant.name} • <strong>{chargeGrains.toFixed(1)} gr</strong></div>
-                <div><strong>Primer:</strong> {primer.manufacturer} {primer.name} (Cup: {primer.cup_thickness_in}")</div>
-                <div><strong>OAL / COAL:</strong> {coal.toFixed(3)}" • <strong>Seating Depth:</strong> {seatingDepthInches.toFixed(3)}"</div>
+                <div>
+                  <strong>Projectile:</strong> {formatWeight(projectile.weight_grains, 1, isMetric)} {projectile.name}
+                </div>
+                <div>
+                  <strong>Propellant:</strong> {propellant.manufacturer} {propellant.name} •{' '}
+                  <strong>{formatWeight(chargeGrains, 1, isMetric)}</strong>
+                </div>
+                <div>
+                  <strong>Primer:</strong> {primer.manufacturer} {primer.name} (Cup: {primer.cup_thickness_in}&quot;)
+                </div>
+                <div>
+                  <strong>COAL:</strong> {formatLength(coal, 3, isMetric)} • <strong>Seat:</strong>{' '}
+                  {formatLength(seatingDepthInches, 3, isMetric)}
+                </div>
               </div>
 
-              {/* Ballistic Simulation Summary */}
-              <div style={{ fontSize: '11px', lineHeight: '1.6', borderLeft: '1px solid #e5e7eb', paddingLeft: '12px' }}>
-                <div><strong>Muzzle Velocity:</strong> {Math.round(result.muzzle_velocity_fps)} fps</div>
-                <div><strong>Kinetic Energy:</strong> {Math.round(result.muzzle_energy_ft_lbs)} ft-lbs</div>
-                <div><strong>Peak Pressure:</strong> {Math.round(result.max_pressure_psi).toLocaleString()} psi ({(result.max_pressure_psi / cartridge.max_pressure_psi * 100).toFixed(1)}% MAP)</div>
+              <div className="print-spec-list print-spec-divider">
+                <div><strong>Muzzle Velocity:</strong> {formatVelocity(result.muzzle_velocity_fps, isMetric)}</div>
+                <div><strong>Muzzle Energy:</strong> {formatEnergy(result.muzzle_energy_ft_lbs, isMetric)}</div>
+                <div>
+                  <strong>Peak Pressure:</strong> {formatPressure(result.max_pressure_bar, isMetric, pressureUnit)} (
+                  {result.pressure_margin_pct}% MAP)
+                </div>
                 <div><strong>Burn Completion:</strong> {result.propellant_burnt_pct.toFixed(1)}%</div>
                 <div><strong>Barrel Time:</strong> {result.barrel_time_ms.toFixed(3)} ms</div>
               </div>
 
-              {/* QR Code Container */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                {qrDataUrl && <img src={qrDataUrl} alt="ArmoryVault QR" style={{ width: '95px', height: '95px' }} />}
-                <div style={{ fontSize: '8px', fontWeight: 700, marginTop: '2px', color: '#4b5563', textTransform: 'uppercase' }}>
-                  ArmoryVault Scan
-                </div>
+              <div className="print-qr-col">
+                {qrDataUrl && <img src={qrDataUrl} alt="Range Card QR" className="print-qr-img" />}
+                <div className="print-qr-caption">LOADBENCH QR</div>
               </div>
             </div>
 
-            {/* Downrange Ballistics Drop & Wind Table */}
-            <div style={{ marginBottom: '14px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.5px' }}>
-                Downrange Ballistic Drop &amp; 10 MPH 90° Wind Drift (100yd Zero)
+            <div className="print-section">
+              <div className="print-section-title">
+                Downrange Drop &amp; 10 mph Crosswind (100 yd Zero, {projectile.bc_g7 ? 'G7' : 'G1'})
               </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px', textAlign: 'center' }}>
+              <table className="print-table">
                 <thead>
-                  <tr style={{ backgroundColor: '#f3f4f6', borderTop: '1px solid #111827', borderBottom: '1px solid #111827' }}>
-                    <th style={{ padding: '4px' }}>Distance</th>
-                    <th style={{ padding: '4px' }}>Velocity (fps)</th>
-                    <th style={{ padding: '4px' }}>Energy (ft-lbs)</th>
-                    <th style={{ padding: '4px' }}>Drop (in)</th>
-                    <th style={{ padding: '4px' }}>Drop (MOA)</th>
-                    <th style={{ padding: '4px' }}>Drop (MIL)</th>
-                    <th style={{ padding: '4px' }}>Wind (in)</th>
-                    <th style={{ padding: '4px' }}>Wind (MOA)</th>
+                  <tr>
+                    <th>Distance</th>
+                    <th>Vel ({isMetric ? 'm/s' : 'fps'})</th>
+                    <th>Energy ({isMetric ? 'J' : 'ft-lbs'})</th>
+                    <th>Drop</th>
+                    <th>Drop (MOA)</th>
+                    <th>Drop (MIL)</th>
+                    <th>Wind</th>
+                    <th>Wind (MOA)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {trajectorySamples.map((s) => (
-                    <tr key={s.dist} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                      <td style={{ padding: '4px', fontWeight: 700 }}>{s.dist} yd</td>
-                      <td style={{ padding: '4px' }}>{s.velocity}</td>
-                      <td style={{ padding: '4px' }}>{s.energy}</td>
-                      <td style={{ padding: '4px' }}>{s.dropInches}</td>
-                      <td style={{ padding: '4px', fontWeight: 700 }}>{s.dropMoa}</td>
-                      <td style={{ padding: '4px', fontWeight: 700 }}>{s.dropMil}</td>
-                      <td style={{ padding: '4px' }}>{s.windInches}</td>
-                      <td style={{ padding: '4px' }}>{s.windMoa}</td>
+                    <tr key={s.dist}>
+                      <td><strong>{s.dist} yd</strong></td>
+                      <td>{s.velocity}</td>
+                      <td>{s.energy}</td>
+                      <td>{s.dropDisplay}</td>
+                      <td><strong>{s.dropMoa}</strong></td>
+                      <td><strong>{s.dropMil}</strong></td>
+                      <td>{s.windDisplay}</td>
+                      <td>{s.windMoa}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            {/* 10-Shot Chronograph Recording Table */}
-            <div style={{ marginBottom: '14px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.5px' }}>
-                Field Chronograph &amp; Group Size Log
-              </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px' }}>
+            <div className="print-section">
+              <div className="print-section-title">10-Shot Chronograph &amp; Group Log</div>
+              <table className="print-table print-table-left">
                 <thead>
-                  <tr style={{ backgroundColor: '#f3f4f6', borderTop: '1px solid #111827', borderBottom: '1px solid #111827', textAlign: 'left' }}>
-                    <th style={{ padding: '4px 6px', width: '60px' }}>Shot #</th>
-                    <th style={{ padding: '4px 6px', width: '120px' }}>Velocity (fps)</th>
-                    <th style={{ padding: '4px 6px', width: '90px' }}>Deviation (Δ)</th>
-                    <th style={{ padding: '4px 6px' }}>Point of Impact / Call Notes</th>
+                  <tr>
+                    <th>Shot #</th>
+                    <th>Velocity ({isMetric ? 'm/s' : 'fps'})</th>
+                    <th>Delta</th>
+                    <th>Point of Impact / Notes</th>
                   </tr>
                 </thead>
                 <tbody>
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                    <tr key={num} style={{ borderBottom: '1px solid #e5e7eb', height: '22px' }}>
-                      <td style={{ padding: '4px 6px', fontWeight: 700 }}>Shot {num}</td>
-                      <td style={{ padding: '4px 6px' }}></td>
-                      <td style={{ padding: '4px 6px' }}></td>
-                      <td style={{ padding: '4px 6px' }}></td>
+                    <tr key={num} className="print-log-row">
+                      <td><strong>Shot {num}</strong></td>
+                      <td />
+                      <td />
+                      <td />
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            {/* Range Statistics Summary & Environment Boxes */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', fontSize: '10px' }}>
-              <div style={{ border: '1px solid #111827', padding: '8px', borderRadius: '4px' }}>
-                <div style={{ fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px' }}>Chronograph Summary</div>
-                <div>Avg Velocity: _________________ fps</div>
-                <div style={{ marginTop: '4px' }}>Extreme Spread (ES): _________ fps</div>
-                <div style={{ marginTop: '4px' }}>Std Deviation (SD): _________ fps</div>
+            <div className="print-footer-grid">
+              <div className="print-footer-box">
+                <div className="print-section-title">Chronograph Summary</div>
+                <div>Avg Velocity: _______________</div>
+                <div>Extreme Spread (ES): ________</div>
+                <div>Std Deviation (SD): _________</div>
               </div>
-
-              <div style={{ border: '1px solid #111827', padding: '8px', borderRadius: '4px' }}>
-                <div style={{ fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px' }}>Target Group Precision</div>
-                <div>Group Spread: _______________ in</div>
-                <div style={{ marginTop: '4px' }}>Calculated MOA: ____________ MOA</div>
-                <div style={{ marginTop: '4px' }}>Distance: _________________ yd/m</div>
+              <div className="print-footer-box">
+                <div className="print-section-title">Group Precision</div>
+                <div>Group Spread: ______________</div>
+                <div>Calculated MOA: ____________</div>
+                <div>Distance: __________________</div>
               </div>
-
-              <div style={{ border: '1px solid #111827', padding: '8px', borderRadius: '4px' }}>
-                <div style={{ fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px' }}>Atmospheric Conditions</div>
-                <div>Temp: ______ °F / °C • Humidity: ____%</div>
-                <div style={{ marginTop: '4px' }}>Pressure: ________ inHg • Alt: ______ ft</div>
-                <div style={{ marginTop: '4px' }}>Wind: ______ mph @ ______ o'clock</div>
+              <div className="print-footer-box">
+                <div className="print-section-title">Atmosphere</div>
+                <div>Temp: _______ • RH: _____%</div>
+                <div>Press: ______ inHg • Alt: ____</div>
+                <div>Wind: _____ mph @ ____ o&apos;clock</div>
               </div>
             </div>
           </div>

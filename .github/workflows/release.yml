@@ -7,9 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release Tag Name (e.g. v1.0.1)'
+        description: 'Release Tag Name (e.g. v1.2.0)'
         required: false
         type: string
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,14 +20,14 @@ concurrency:
 
 jobs:
   pre-release-qc:
-    name: Fast Pre-Release Gate (Cost Guard)
+    name: Pre-Release Gate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -32,10 +35,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript Typecheck Verification
+      - name: TypeScript typecheck
         run: npm run typecheck
 
-      - name: Production Bundle Verification
+      - name: Frontend & physics unit tests
+        run: npm test
+
+      - name: Production bundle build
         run: npm run build
 
       - name: Setup Rust stable
@@ -43,7 +49,7 @@ jobs:
         with:
           components: clippy, rustfmt
 
-      - name: Rust Cache
+      - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
@@ -58,14 +64,17 @@ jobs:
             patchelf \
             libssl-dev
 
-      - name: Cargo Check
+      - name: Cargo format check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      - name: Cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
 
-      - name: Cargo Clippy Linter
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - name: Cargo clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      - name: Ballistics Unit Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --verbose
+      - name: Cargo unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
   release:
     name: Build Installer (${{ matrix.platform }})
@@ -89,10 +98,10 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -102,7 +111,7 @@ jobs:
         with:
           targets: ${{ matrix.targets }}
 
-      - name: Rust Cache
+      - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
@@ -116,79 +125,369 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
-            libssl-dev
+            libssl-dev \
+            gnupg2
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Configure macOS code signing and optional notarization
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          RAW_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          RAW_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          RAW_CSC_LINK: ${{ secrets.CSC_LINK }}
+          RAW_CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          RAW_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          RAW_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          RAW_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          RAW_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          RAW_APPLE_ID: ${{ secrets.APPLE_ID }}
+          RAW_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          RAW_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+
+          CERT_RAW="${RAW_APPLE_CERTIFICATE:-${RAW_CSC_LINK:-}}"
+          CERT_PW="${RAW_APPLE_CERTIFICATE_PASSWORD:-${RAW_CSC_KEY_PASSWORD:-}}"
+          NOTARY_PW="${RAW_APPLE_PASSWORD:-${RAW_APPLE_APP_SPECIFIC_PASSWORD:-}}"
+
+          if [ -z "$CERT_RAW" ] || [ -z "$CERT_PW" ]; then
+            echo "::error::macOS code signing requires APPLE_CERTIFICATE + APPLE_CERTIFICATE_PASSWORD (or CSC_LINK + CSC_KEY_PASSWORD) secrets."
+            exit 1
+          fi
+
+          CERT_B64="$(printf '%s' "$CERT_RAW" | tr -d '\r\n')"
+          DELIM="$(openssl rand -hex 16)"
+          {
+            echo "APPLE_CERTIFICATE=$CERT_B64"
+            echo "APPLE_CERTIFICATE_PASSWORD<<$DELIM"
+            printf '%s\n' "$CERT_PW"
+            echo "$DELIM"
+          } >> "$GITHUB_ENV"
+
+          if [ -n "$RAW_APPLE_SIGNING_IDENTITY" ]; then
+            echo "APPLE_SIGNING_IDENTITY=$RAW_APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+          fi
+
+          if [ -n "$RAW_APPLE_API_KEY" ] && [ -n "$RAW_APPLE_API_ISSUER" ] && [ -n "$RAW_APPLE_API_KEY_P8" ]; then
+            KEY_DIR="$RUNNER_TEMP/apple-api-keys"
+            mkdir -p "$KEY_DIR"
+            chmod 700 "$KEY_DIR"
+            KEY_PATH="$KEY_DIR/AuthKey_${RAW_APPLE_API_KEY}.p8"
+            if printf '%s' "$RAW_APPLE_API_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+              printf '%s\n' "$RAW_APPLE_API_KEY_P8" > "$KEY_PATH"
+            else
+              printf '%s' "$RAW_APPLE_API_KEY_P8" | tr -d '\r\n' | base64 --decode > "$KEY_PATH"
+            fi
+            chmod 600 "$KEY_PATH"
+            {
+              echo "APPLE_API_KEY=$RAW_APPLE_API_KEY"
+              echo "APPLE_API_ISSUER=$RAW_APPLE_API_ISSUER"
+              echo "APPLE_API_KEY_PATH=$KEY_PATH"
+              echo "MACOS_NOTARIZED=1"
+            } >> "$GITHUB_ENV"
+            echo "Configured macOS notarization with App Store Connect API key."
+          elif [ -n "$RAW_APPLE_ID" ] && [ -n "$NOTARY_PW" ] && [ -n "$RAW_APPLE_TEAM_ID" ]; then
+            PW_DELIM="$(openssl rand -hex 16)"
+            {
+              echo "APPLE_ID=$RAW_APPLE_ID"
+              echo "APPLE_PASSWORD<<$PW_DELIM"
+              printf '%s\n' "$NOTARY_PW"
+              echo "$PW_DELIM"
+              echo "APPLE_TEAM_ID=$RAW_APPLE_TEAM_ID"
+              echo "MACOS_NOTARIZED=1"
+            } >> "$GITHUB_ENV"
+            echo "Configured macOS notarization with Apple ID credentials."
+          else
+            echo "MACOS_NOTARIZED=0" >> "$GITHUB_ENV"
+            echo "macOS code signing configured without notarization credentials; notarization will be skipped."
+          fi
+
+      - name: Configure Linux GPG signing
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        env:
+          RAW_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          RAW_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          RAW_LAUNCHPAD_GPG_KEY: ${{ secrets.LAUNCHPAD_GPG_KEY }}
+          RAW_LAUNCHPAD_GPG_PASSPHRASE: ${{ secrets.LAUNCHPAD_GPG_PASSPHRASE }}
+          RAW_GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+        run: |
+          set -euo pipefail
+
+          GPG_KEY="${RAW_GPG_PRIVATE_KEY:-${RAW_LAUNCHPAD_GPG_KEY:-}}"
+          GPG_PASS="${RAW_GPG_PASSPHRASE:-${RAW_LAUNCHPAD_GPG_PASSPHRASE:-}}"
+
+          if [ -z "$GPG_KEY" ]; then
+            echo "::error::Linux GPG signing requires GPG_PRIVATE_KEY (or LAUNCHPAD_GPG_KEY) secret."
+            exit 1
+          fi
+
+          GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          export GNUPGHOME
+
+          printf 'allow-loopback-pinentry\n' > "$GNUPGHOME/gpg-agent.conf"
+          printf 'batch\nyes\npinentry-mode loopback\ndigest-algo SHA256\n' > "$GNUPGHOME/gpg.conf"
+          chmod 600 "$GNUPGHOME/gpg-agent.conf" "$GNUPGHOME/gpg.conf"
+
+          IMPORT_ARGS=(--batch --pinentry-mode loopback --import)
+          PASS_FILE=""
+          if [ -n "$GPG_PASS" ]; then
+            PASS_FILE="$RUNNER_TEMP/gpg-passphrase"
+            printf '%s' "$GPG_PASS" > "$PASS_FILE"
+            chmod 600 "$PASS_FILE"
+            IMPORT_ARGS=(--batch --pinentry-mode loopback --passphrase-file "$PASS_FILE" --import)
+          fi
+
+          if printf '%s' "$GPG_KEY" | grep -q "BEGIN PGP PRIVATE KEY BLOCK"; then
+            printf '%s\n' "$GPG_KEY" | gpg "${IMPORT_ARGS[@]}"
+          else
+            printf '%s' "$GPG_KEY" | tr -d '\r\n' | base64 --decode | gpg "${IMPORT_ARGS[@]}"
+          fi
+          rm -f "$PASS_FILE"
+
+          KEY_ID="$RAW_GPG_KEY_ID"
+          if [ -z "$KEY_ID" ]; then
+            KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^sec/{found=1; next} found && /^fpr/{print $10; exit}')"
+          fi
+          if [ -z "$KEY_ID" ]; then
+            echo "::error::Failed to resolve GPG signing key fingerprint after import."
+            exit 1
+          fi
+
+          {
+            echo "GNUPGHOME=$GNUPGHOME"
+            echo "SIGN=1"
+            echo "LDAI_SIGN=1"
+            echo "APPIMAGETOOL_FORCE_SIGN=1"
+            echo "SIGN_KEY=$KEY_ID"
+            echo "LDAI_SIGN_KEY=$KEY_ID"
+          } >> "$GITHUB_ENV"
+
+          if [ -n "$GPG_PASS" ]; then
+            PW_DELIM="$(openssl rand -hex 16)"
+            {
+              echo "APPIMAGETOOL_SIGN_PASSPHRASE<<$PW_DELIM"
+              printf '%s\n' "$GPG_PASS"
+              echo "$PW_DELIM"
+            } >> "$GITHUB_ENV"
+          fi
+
+          echo "Configured Linux GPG signing with key fingerprint ${KEY_ID: -16}."
 
       - name: Build Tauri Application
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ inputs.release_tag || github.ref_name }}
-          releaseName: 'LoadBench Studio ${{ inputs.release_tag || github.ref_name }}'
-          releaseBody: 'Pre-compiled standalone installers for macOS (Universal - Intel & Apple Silicon), Windows (x64), and Linux.'
+          releaseName: 'LoadBench ${{ inputs.release_tag || github.ref_name }}'
+          releaseBody: 'Standalone installers for macOS (Universal, code-signed), Windows (x64), and Linux (GPG signed).'
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
 
-  generate-checksums:
-    name: Generate & Publish SHA256 Checksums
+      - name: Verify macOS code signature and optional notarization
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          APP_BUNDLES=(src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          DMG_BUNDLES=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          if [ "${#APP_BUNDLES[@]}" -eq 0 ] || [ "${#DMG_BUNDLES[@]}" -eq 0 ]; then
+            echo "::error::Expected macOS .app and .dmg bundles were not produced."
+            exit 1
+          fi
+
+          for app in "${APP_BUNDLES[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            if [ "${MACOS_NOTARIZED:-0}" = "1" ]; then
+              xcrun stapler validate "$app"
+            fi
+          done
+
+          for dmg in "${DMG_BUNDLES[@]}"; do
+            codesign --verify --strict --verbose=2 "$dmg"
+          done
+
+      - name: Verify embedded AppImage GPG signature
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          APPIMAGES=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          if [ "${#APPIMAGES[@]}" -eq 0 ]; then
+            echo "::error::Expected Linux AppImage bundle was not produced."
+            exit 1
+          fi
+
+          for img in "${APPIMAGES[@]}"; do
+            SIG_OUT="$("$img" --appimage-signature)"
+            if ! printf '%s\n' "$SIG_OUT" | grep -q "BEGIN PGP SIGNATURE"; then
+              echo "::error::AppImage $(basename "$img") is missing an embedded GPG signature."
+              exit 1
+            fi
+            echo "Verified embedded GPG signature in $(basename "$img")."
+          done
+
+      - name: Cleanup macOS signing material
+        if: always() && matrix.platform == 'macos-latest'
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/apple-api-keys"
+
+      - name: Cleanup Linux GPG keyring
+        if: always() && matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/gnupg" "$RUNNER_TEMP/gpg-passphrase"
+
+  sign-and-checksum:
+    name: GPG Sign Linux Releases & Publish SHA256 Checksums
     needs: [release]
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Download Release Assets & Compute SHA256
+      - name: Install GPG and RPM signing tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnupg2 rpm
+
+      - name: Sign Linux packages, generate SHA256SUMS, and publish signatures
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ inputs.release_tag || github.ref_name }}
+          RAW_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          RAW_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          RAW_LAUNCHPAD_GPG_KEY: ${{ secrets.LAUNCHPAD_GPG_KEY }}
+          RAW_LAUNCHPAD_GPG_PASSPHRASE: ${{ secrets.LAUNCHPAD_GPG_PASSPHRASE }}
+          RAW_GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
         run: |
-          mkdir -p release-assets
-          gh release download "$TAG_NAME" --dir release-assets || true
-          cd release-assets
-          rm -f SHA256SUMS.txt
-          if compgen -G "*.*" > /dev/null; then
-            sha256sum * > SHA256SUMS.txt
-            gh release upload "$TAG_NAME" SHA256SUMS.txt --clobber
-            echo "SHA256SUMS.txt generated and attached to release."
+          set -euo pipefail
+          shopt -s nullglob
+
+          GPG_KEY="${RAW_GPG_PRIVATE_KEY:-${RAW_LAUNCHPAD_GPG_KEY:-}}"
+          GPG_PASS="${RAW_GPG_PASSPHRASE:-${RAW_LAUNCHPAD_GPG_PASSPHRASE:-}}"
+
+          if [ -z "$GPG_KEY" ]; then
+            echo "::error::Linux GPG signing requires GPG_PRIVATE_KEY (or LAUNCHPAD_GPG_KEY) secret."
+            exit 1
           fi
 
-  notify-store:
-    name: Notify ArmsTrader Store
-    needs: [generate-checksums]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger ArmsTrader Store Direct Sync
-        env:
-          ARMSTRADER_WEBHOOK_KEY: ${{ secrets[format('{0}', 'ARMSTRADER_WEBHOOK_KEY')] }}
-          ADMIN_API_KEY: ${{ secrets[format('{0}', 'ADMIN_API_KEY')] }}
-          ARMSTRADER_DISPATCH_TOKEN: ${{ secrets[format('{0}', 'ARMSTRADER_DISPATCH_TOKEN')] }}
-          TAG_NAME: ${{ inputs.release_tag || github.ref_name }}
-        run: |
-          echo "LoadBench release successfully published to GitHub."
-          KEY="${ARMSTRADER_WEBHOOK_KEY:-$ADMIN_API_KEY}"
-          if [ -n "$KEY" ]; then
-            echo "Notifying ArmsTrader Store direct VPS webhook endpoint..."
-            curl -s -X POST \
-              -H "Authorization: Bearer $KEY" \
-              -H "Content-Type: application/json" \
-              https://armstrader.store/api/admin/sync-downloads \
-              -d "{\"app\": \"loadbench\"}" || true
-          elif [ -n "$ARMSTRADER_DISPATCH_TOKEN" ]; then
-            echo "Dispatching release sync to cook0001/armstrader.store..."
-            curl -s -X POST \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer $ARMSTRADER_DISPATCH_TOKEN" \
-              https://api.github.com/repos/cook0001/armstrader.store/dispatches \
-              -d "{\"event_type\": \"app_released\", \"client_payload\": {\"app\": \"loadbench\", \"version\": \"$TAG_NAME\"}}" || true
+          GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          export GNUPGHOME
+
+          printf 'allow-loopback-pinentry\n' > "$GNUPGHOME/gpg-agent.conf"
+          printf 'batch\nyes\npinentry-mode loopback\ndigest-algo SHA256\n' > "$GNUPGHOME/gpg.conf"
+          chmod 600 "$GNUPGHOME/gpg-agent.conf" "$GNUPGHOME/gpg.conf"
+
+          PASS_FILE=""
+          IMPORT_ARGS=(--batch --pinentry-mode loopback --import)
+          if [ -n "$GPG_PASS" ]; then
+            PASS_FILE="$RUNNER_TEMP/gpg-passphrase"
+            printf '%s' "$GPG_PASS" > "$PASS_FILE"
+            chmod 600 "$PASS_FILE"
+            IMPORT_ARGS=(--batch --pinentry-mode loopback --passphrase-file "$PASS_FILE" --import)
+          fi
+
+          if printf '%s' "$GPG_KEY" | grep -q "BEGIN PGP PRIVATE KEY BLOCK"; then
+            printf '%s\n' "$GPG_KEY" | gpg "${IMPORT_ARGS[@]}"
           else
-            echo "Notice: Direct webhook keys not configured in repository secrets."
-            echo "ArmsTrader Store autonomous background sync engine will detect and stream these new binaries to the server."
+            printf '%s' "$GPG_KEY" | tr -d '\r\n' | base64 --decode | gpg "${IMPORT_ARGS[@]}"
           fi
 
+          KEY_ID="$RAW_GPG_KEY_ID"
+          if [ -z "$KEY_ID" ]; then
+            KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^sec/{found=1; next} found && /^fpr/{print $10; exit}')"
+          fi
+          if [ -z "$KEY_ID" ]; then
+            echo "::error::Failed to resolve GPG signing key fingerprint after import."
+            exit 1
+          fi
+
+          mkdir -p release-assets
+          gh release download "$TAG_NAME" --dir release-assets
+          cd release-assets
+          rm -f SHA256SUMS.txt SHA256SUMS.txt.asc ./*.asc
+
+          gpg --batch --yes --armor --export "$KEY_ID" > loadbench-signing-key.asc
+
+          RPM_FILES=(*.rpm)
+          if [ "${#RPM_FILES[@]}" -gt 0 ]; then
+            GPG_BIN="$(command -v gpg)"
+            GPG_WRAPPER="$GNUPGHOME/rpm-gpg-wrapper.sh"
+            if [ -n "$PASS_FILE" ]; then
+              printf '#!/usr/bin/env bash\nexec "%s" --batch --yes --pinentry-mode loopback --passphrase-file "%s" "$@"\n' "$GPG_BIN" "$PASS_FILE" > "$GPG_WRAPPER"
+            else
+              printf '#!/usr/bin/env bash\nexec "%s" --batch --yes --pinentry-mode loopback "$@"\n' "$GPG_BIN" > "$GPG_WRAPPER"
+            fi
+            chmod 700 "$GPG_WRAPPER"
+
+            mkdir -p "$RUNNER_TEMP/rpmdb"
+            rpm --dbpath "$RUNNER_TEMP/rpmdb" --import loadbench-signing-key.asc
+            for rpm_file in "${RPM_FILES[@]}"; do
+              rpmsign --addsign \
+                --define "_signature gpg" \
+                --define "__gpg $GPG_WRAPPER" \
+                --define "_gpg_name $KEY_ID" \
+                --define "_gpg_digest_algo sha256" \
+                "$rpm_file"
+              rpm --dbpath "$RUNNER_TEMP/rpmdb" --checksig "$rpm_file" | tee /dev/stderr | grep -q "digests signatures OK"
+              gh release upload "$TAG_NAME" "$rpm_file" --clobber
+            done
+          fi
+
+          LINUX_PACKAGES=(*.AppImage *.deb *.rpm)
+          if [ "${#LINUX_PACKAGES[@]}" -eq 0 ]; then
+            echo "::error::No Linux release packages (.AppImage, .deb, .rpm) found to sign."
+            exit 1
+          fi
+
+          GPG_SIGN_ARGS=(--batch --yes --pinentry-mode loopback --digest-algo SHA256 --local-user "$KEY_ID" --armor --detach-sign)
+          if [ -n "$PASS_FILE" ]; then
+            GPG_SIGN_ARGS+=(--passphrase-file "$PASS_FILE")
+          fi
+
+          for pkg in "${LINUX_PACKAGES[@]}"; do
+            gpg "${GPG_SIGN_ARGS[@]}" --output "${pkg}.asc" "$pkg"
+            gpg --batch --verify "${pkg}.asc" "$pkg"
+          done
+
+          mapfile -t ASSET_FILES < <(
+            find . -maxdepth 1 -type f \
+              ! -name 'SHA256SUMS.txt' \
+              ! -name 'SHA256SUMS.txt.asc' \
+              ! -name '*.asc' \
+              -printf '%f\n' | LC_ALL=C sort
+          )
+          if [ "${#ASSET_FILES[@]}" -eq 0 ]; then
+            echo "::error::No release assets found to checksum."
+            exit 1
+          fi
+
+          sha256sum "${ASSET_FILES[@]}" > SHA256SUMS.txt
+          gpg "${GPG_SIGN_ARGS[@]}" --output SHA256SUMS.txt.asc SHA256SUMS.txt
+          gpg --batch --verify SHA256SUMS.txt.asc SHA256SUMS.txt
+
+          gh release upload "$TAG_NAME" SHA256SUMS.txt ./*.asc --clobber
+
+      - name: Cleanup GPG keyring and temporary files
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/gnupg" "$RUNNER_TEMP/rpmdb" "$RUNNER_TEMP/gpg-passphrase"

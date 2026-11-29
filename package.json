@@ -1,35 +1,39 @@
 {
   "name": "loadbench",
   "private": true,
-  "version": "1.1.0",
-  "description": "LoadBench Studio — Industrial Desktop Interior Ballistics Simulation, Propellant Combustion & Chamber Pressure Modeling Suite",
+  "version": "1.2.0",
+  "description": "Desktop interior ballistics simulation, propellant combustion, and chamber pressure workbench",
   "license": "BSD-3-Clause",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
-    "qc": "npm run build",
+    "test": "vitest run",
+    "qc": "npm run typecheck && npm test && npm run build",
     "verify": "bash scripts/verify.sh",
     "preview": "vite preview",
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2",
-    "@types/qrcode": "^1.5.6",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-react": "^1.46.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
-    "terser": "^5.51.2",
     "typescript": "~7.0.2",
-    "vite": "^8.0.16"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }

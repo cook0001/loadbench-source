@@ -1,14 +1,12 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-// @ts-expect-error type error without @types/node package
 import process from "node:process";
+
 const host = process.env.TAURI_DEV_HOST;
 
-// https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
 
-  // Vite options tailored for Tauri development
   clearScreen: false,
 
   server: {
@@ -29,21 +27,26 @@ export default defineConfig(() => ({
 
   build: {
     sourcemap: false,
-    minify: "terser",
-    terserOptions: {
-      compress: {
-        drop_console: true,
-        drop_debugger: true,
-        passes: 2,
-        pure_funcs: ["console.log", "console.info", "console.debug", "console.warn"],
-      },
-      mangle: {
-        toplevel: true,
-      },
-      format: {
-        comments: false,
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/react") || id.includes("node_modules/react-dom")) {
+            return "react-vendor";
+          }
+          if (id.includes("node_modules/lucide-react")) {
+            return "icons-vendor";
+          }
+          if (id.includes("/src/data/projectiles.json")) {
+            return "data-projectiles";
+          }
+          if (id.includes("/src/data/cartridges.json")) {
+            return "data-cartridges";
+          }
+          if (id.includes("/src/data/propellants.json") || id.includes("/src/data/primers.json")) {
+            return "data-propellants";
+          }
+        },
       },
     },
-    chunkSizeWarningLimit: 2000,
   },
 }));

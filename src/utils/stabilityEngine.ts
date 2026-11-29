@@ -1,16 +1,12 @@
-/**
- * Army Research Laboratory (ARL) Don Miller Gyroscopic Stability & Twist Rate Engine.
- * Accurately models projectile gyroscopic spin stability factor (Sg) and optimal rifling twist.
- */
-
 export interface StabilityInput {
   bulletWeightGrains: number;
   bulletLengthInches: number;
   bulletDiameterInches: number;
-  barrelTwistInches: number; // e.g. 8 for 1:8" twist
+  barrelTwistInches: number;
   muzzleVelocityFps: number;
-  temperatureF?: number;     // Ambient / powder temperature (default 59°F)
-  pressureInHg?: number;     // Barometric pressure (default 29.92 inHg)
+  temperatureF?: number;
+  pressureInHg?: number;
+  isMonolithic?: boolean;
 }
 
 export type StabilityClassification = 'unstable' | 'marginal' | 'optimal' | 'over_stabilized';
@@ -20,11 +16,15 @@ export interface StabilityResult {
   classification: StabilityClassification;
   statusLabel: string;
   statusColor: string;
-  minTwistInches: number;     // Twist required to reach Sg = 1.4
-  optimalTwistInches: number; // Twist required to reach Sg = 1.75
-  bcRetentionPct: number;    // % of full G1/G7 BC realized downrange
+  minTwistInches: number;
+  optimalTwistInches: number;
+  bcRetentionPct: number;
 }
 
+/**
+ * Don Miller (ARL) gyroscopic stability formula with velocity, atmospheric density,
+ * and optional monolithic copper specific-gravity correction.
+ */
 export function calculateGyroscopicStability(input: StabilityInput): StabilityResult {
   const {
     bulletWeightGrains,
@@ -34,29 +34,24 @@ export function calculateGyroscopicStability(input: StabilityInput): StabilityRe
     muzzleVelocityFps,
     temperatureF = 59,
     pressureInHg = 29.92,
+    isMonolithic = false,
   } = input;
 
-  const d = Math.max(0.1, bulletDiameterInches);
-  const m = Math.max(1, bulletWeightGrains);
-  const lInches = Math.max(d * 1.05, bulletLengthInches);
-  const twist = Math.max(2.0, barrelTwistInches);
-  const v = Math.max(400, muzzleVelocityFps);
+  const d = Math.max(0.1, Number.isFinite(bulletDiameterInches) ? bulletDiameterInches : 0.308);
+  const m = Math.max(1, Number.isFinite(bulletWeightGrains) ? bulletWeightGrains : 140);
+  const lInches = Math.max(d * 1.05, Number.isFinite(bulletLengthInches) ? bulletLengthInches : d * 3);
+  const twist = Math.max(2.0, Number.isFinite(barrelTwistInches) ? barrelTwistInches : 8);
+  const v = Math.max(400, Number.isFinite(muzzleVelocityFps) ? muzzleVelocityFps : 2700);
 
-  // Length in calibers (cal)
   const lCal = lInches / d;
-
-  // Twist in calibers (T)
   const tCal = twist / d;
 
-  // Don Miller baseline gyroscopic stability formula (ARL):
-  // Sg = [30 * m] / [tCal^2 * d^3 * lCal * (1 + lCal^2)]
-  const denom = Math.pow(tCal, 2) * Math.pow(d, 3) * lCal * (1 + Math.pow(lCal, 2));
-  const sgBase = (30 * m) / denom;
+  const denom = tCal * tCal * Math.pow(d, 3) * lCal * (1 + lCal * lCal);
+  // Monolithic copper (SG ~8.96) has lower sectional density than lead-core jacketed (SG ~10.9)
+  const materialFactor = isMonolithic ? 8.96 / 10.9 : 1.0;
+  const sgBase = ((30 * m) / denom) * materialFactor;
 
-  // Velocity correction factor (referenced to 2,800 fps)
   const velFactor = Math.pow(v / 2800, 1 / 3);
-
-  // Atmospheric correction factor (referenced to standard sea level 59°F and 29.92 inHg)
   const tempK = (temperatureF + 459.67) / (59 + 459.67);
   const pressK = 29.92 / Math.max(15, pressureInHg);
   const atmoFactor = tempK * pressK;
@@ -64,13 +59,11 @@ export function calculateGyroscopicStability(input: StabilityInput): StabilityRe
   const rawSg = sgBase * velFactor * atmoFactor;
   const sg = Number(Math.max(0.1, rawSg).toFixed(2));
 
-  // Compute required twist for Sg = 1.4 (marginal threshold) and Sg = 1.75 (optimal match)
-  // Since Sg proportional to 1/twist^2, twist_req = twist * sqrt(current_sg / target_sg)
   const minTwistInches = Number((twist * Math.sqrt(sg / 1.4)).toFixed(1));
   const optimalTwistInches = Number((twist * Math.sqrt(sg / 1.75)).toFixed(1));
 
   let classification: StabilityClassification = 'optimal';
-  let statusLabel = 'Optimal Match Stability (1.4 – 2.0)';
+  let statusLabel = 'Optimal Match Stability (1.4 - 2.2)';
   let statusColor = 'var(--status-safe)';
   let bcRetentionPct = 100;
 
@@ -86,13 +79,13 @@ export function calculateGyroscopicStability(input: StabilityInput): StabilityRe
     bcRetentionPct = Math.round(100 - (1.4 - sg) * 25);
   } else if (sg <= 2.2) {
     classification = 'optimal';
-    statusLabel = 'Optimal Match Stability (1.4 – 2.0)';
+    statusLabel = 'Optimal Match Stability (1.4 - 2.2)';
     statusColor = 'var(--status-safe)';
     bcRetentionPct = 100;
   } else {
     classification = 'over_stabilized';
     statusLabel = 'Over-Stabilized (Elevated Spin Drift)';
-    statusColor = 'var(--accent-blue)';
+    statusColor = 'var(--accent-primary)';
     bcRetentionPct = 100;
   }
 

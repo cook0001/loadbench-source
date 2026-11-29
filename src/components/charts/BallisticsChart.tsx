@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { SimulationResult, SimulationStep, OBTNode } from '../../types/ballistics';
+import { PressureUnit } from '../../types/settings';
 import { formatPressure, formatVelocity, formatLength } from '../../utils/formatters';
 
 interface BallisticsChartProps {
@@ -8,8 +9,11 @@ interface BallisticsChartProps {
   caseLengthInches?: number;
   mapPressureBar: number;
   isMetric: boolean;
+  pressureUnit: PressureUnit;
   obtNodes?: OBTNode[];
 }
+
+const CHART_PADDING = { top: 28, right: 82, bottom: 60, left: 88 };
 
 export const BallisticsChart: React.FC<BallisticsChartProps> = ({
   result,
@@ -17,26 +21,51 @@ export const BallisticsChart: React.FC<BallisticsChartProps> = ({
   caseLengthInches = 1.92,
   mapPressureBar,
   isMetric,
+  pressureUnit,
   obtNodes = [],
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
 
-  // Curve Visibility Toggles
+  const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [showPressure, setShowPressure] = useState<boolean>(true);
   const [showVelocity, setShowVelocity] = useState<boolean>(true);
   const [showBurnPct, setShowBurnPct] = useState<boolean>(true);
   const [showOBT, setShowOBT] = useState<boolean>(false);
-
-  // Hover Telemetry
   const [hoverStep, setHoverStep] = useState<SimulationStep | null>(null);
-  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
 
-  // Memoize OBT node locations mapped to bullet travel
+  const maxTravel = Math.max(barrelLengthInches, 2);
+  const maxPressure = Math.max(result.max_pressure_bar * 1.15, mapPressureBar * 1.1);
+  const maxVelocity = Math.max(result.muzzle_velocity_fps * 1.15, 1000);
+
+  // Track canvas wrapper dimensions dynamically on window/split resize
+  useEffect(() => {
+    const el = canvasWrapRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const w = Math.floor(el.clientWidth);
+      const h = Math.floor(el.clientHeight);
+      if (w > 0 && h > 0) {
+        setSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }
+    };
+
+    updateSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
+
   const obtMarkerLocations = useMemo(() => {
     if (!obtNodes || obtNodes.length === 0 || result.steps.length === 0) return [];
     return obtNodes
-      .map(node => {
+      .map((node) => {
         let closest = result.steps[0];
         let minDiff = Math.abs(closest.time_ms - node.target_time_ms);
         for (const s of result.steps) {
@@ -53,193 +82,170 @@ export const BallisticsChart: React.FC<BallisticsChartProps> = ({
           status: node.status,
         };
       })
-      .filter(item => item.travelIn <= barrelLengthInches && item.travelIn > 0.1);
-  }, [obtNodes, result.steps, barrelLengthInches]);
+      .filter((item) => item.travelIn <= maxTravel && item.travelIn > 0.1);
+  }, [obtNodes, result.steps, maxTravel]);
 
+  // Base static layer: redraws only when simulation, toggles, or canvas size change (never on mousemove)
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    const canvas = baseCanvasRef.current;
+    const { width, height } = size;
+    if (!canvas || width <= 0 || height <= 0) return;
 
-    const width = container.clientWidth;
-    const height = container.clientHeight || 390;
     const dpr = window.devicePixelRatio || 1;
-
     canvas.width = width * dpr;
     canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    // Layout Margins (Wide margins to prevent any axis number clipping)
-    const padding = { top: 32, right: 80, bottom: 62, left: 86 };
-    const chartWidth = width - padding.left - padding.right;
-    const chartHeight = height - padding.top - padding.bottom;
+    const chartWidth = width - CHART_PADDING.left - CHART_PADDING.right;
+    const chartHeight = height - CHART_PADDING.top - CHART_PADDING.bottom;
+    if (chartWidth <= 20 || chartHeight <= 20) return;
 
-    if (chartWidth <= 0 || chartHeight <= 0) return;
+    const getX = (travelIn: number) => CHART_PADDING.left + (travelIn / maxTravel) * chartWidth;
+    const getYPressure = (pBar: number) =>
+      CHART_PADDING.top + chartHeight - (pBar / maxPressure) * chartHeight;
+    const getYVelocity = (vFps: number) =>
+      CHART_PADDING.top + chartHeight - (vFps / maxVelocity) * chartHeight;
+    const getYBurn = (pct: number) => CHART_PADDING.top + chartHeight - (pct / 100) * chartHeight;
 
-    // Numerical Ranges
-    const maxTravel = Math.max(barrelLengthInches, 2);
-    const maxPressure = Math.max(result.max_pressure_bar * 1.15, mapPressureBar * 1.1);
-    const maxVelocity = Math.max(result.muzzle_velocity_fps * 1.15, 1000);
-
-    const getX = (travelIn: number) => padding.left + (travelIn / maxTravel) * chartWidth;
-    const getYPressure = (pBar: number) => padding.top + chartHeight - (pBar / maxPressure) * chartHeight;
-    const getYVelocity = (vFps: number) => padding.top + chartHeight - (vFps / maxVelocity) * chartHeight;
-    const getYBurn = (pct: number) => padding.top + chartHeight - (pct / 100) * chartHeight;
-
-    // 1. Grid Lines & Axis Labels
-    ctx.strokeStyle = '#1e293b';
+    // Grid lines and axis labels
+    ctx.strokeStyle = '#252a34';
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 4]);
 
-    // X-Axis Grid & Travel Ticks
     const travelSteps = 6;
     for (let i = 0; i <= travelSteps; i++) {
       const xVal = (maxTravel / travelSteps) * i;
       const xPos = getX(xVal);
       ctx.beginPath();
-      ctx.moveTo(xPos, padding.top);
-      ctx.lineTo(xPos, padding.top + chartHeight);
+      ctx.moveTo(xPos, CHART_PADDING.top);
+      ctx.lineTo(xPos, CHART_PADDING.top + chartHeight);
       ctx.stroke();
 
-      // X-Axis Labels (Travel)
-      ctx.fillStyle = '#64748b';
-      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillStyle = '#8b949e';
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(formatLength(xVal, 1, isMetric), xPos, padding.top + chartHeight + 16);
+      ctx.fillText(formatLength(xVal, 1, isMetric), xPos, CHART_PADDING.top + chartHeight + 15);
     }
 
-    // Y-Axis Grid & Labels
     const pressureSteps = 5;
     for (let i = 0; i <= pressureSteps; i++) {
       const pVal = (maxPressure / pressureSteps) * i;
       const yPos = getYPressure(pVal);
       ctx.beginPath();
-      ctx.moveTo(padding.left, yPos);
-      ctx.lineTo(padding.left + chartWidth, yPos);
+      ctx.moveTo(CHART_PADDING.left, yPos);
+      ctx.lineTo(CHART_PADDING.left + chartWidth, yPos);
       ctx.stroke();
 
-      // Left Y-Axis Labels (Pressure)
       if (showPressure) {
-        ctx.fillStyle = '#ef4444';
-        ctx.font = '10px JetBrains Mono, monospace';
+        ctx.fillStyle = '#dc6b6b';
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'right';
-        ctx.fillText(formatPressure(pVal, isMetric), padding.left - 10, yPos + 3);
+        ctx.fillText(formatPressure(pVal, isMetric, pressureUnit), CHART_PADDING.left - 8, yPos + 3);
       }
 
-      // Right Y-Axis Labels (Velocity)
       if (showVelocity) {
         const vVal = (maxVelocity / pressureSteps) * i;
         const yVelPos = getYVelocity(vVal);
-        ctx.fillStyle = '#06b6d4';
-        ctx.font = '10px JetBrains Mono, monospace';
+        ctx.fillStyle = '#3b82f6';
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(formatVelocity(vVal, isMetric), padding.left + chartWidth + 10, yVelPos + 3);
+        ctx.fillText(formatVelocity(vVal, isMetric), CHART_PADDING.left + chartWidth + 8, yVelPos + 3);
       }
     }
-
     ctx.setLineDash([]);
 
-    // 2. Chamber & Barrel Schematic Cross-Section
-    const barrelY = padding.top + chartHeight + 24;
-    const barrelH = 10;
+    // Chamber & barrel schematic cross-section
+    const barrelY = CHART_PADDING.top + chartHeight + 24;
+    const barrelH = 9;
     const chamberEndIn = Math.min(caseLengthInches, maxTravel);
     const chamberEndX = getX(chamberEndIn);
-
-    // Chamber Block (Thicker case body)
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(padding.left, barrelY - 2, chamberEndX - padding.left, barrelH + 4);
-    ctx.strokeRect(padding.left, barrelY - 2, chamberEndX - padding.left, barrelH + 4);
-
-    // Chamber Label
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '9px Inter, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`Chamber (${formatLength(chamberEndIn, 2, isMetric)})`, padding.left + 4, barrelY + barrelH + 14);
-
-    // Rifled Bore Block
     const boreEndX = getX(maxTravel);
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#334155';
+
+    ctx.fillStyle = '#222730';
+    ctx.strokeStyle = '#475060';
+    ctx.lineWidth = 1.25;
+    ctx.fillRect(CHART_PADDING.left, barrelY - 2, chamberEndX - CHART_PADDING.left, barrelH + 4);
+    ctx.strokeRect(CHART_PADDING.left, barrelY - 2, chamberEndX - CHART_PADDING.left, barrelH + 4);
+
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '9px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Chamber (${formatLength(chamberEndIn, 2, isMetric)})`, CHART_PADDING.left + 2, barrelY + barrelH + 14);
+
+    ctx.fillStyle = '#161a20';
+    ctx.strokeStyle = '#323945';
     ctx.fillRect(chamberEndX, barrelY, boreEndX - chamberEndX, barrelH);
     ctx.strokeRect(chamberEndX, barrelY, boreEndX - chamberEndX, barrelH);
 
-    // Subtle Rifling Grooves
-    ctx.strokeStyle = '#1e293b';
+    ctx.strokeStyle = '#252a34';
     ctx.lineWidth = 1;
-    for (let bx = chamberEndX + 15; bx < boreEndX - 5; bx += 14) {
+    for (let bx = chamberEndX + 14; bx < boreEndX - 5; bx += 14) {
       ctx.beginPath();
       ctx.moveTo(bx, barrelY + 1);
       ctx.lineTo(bx + 4, barrelY + barrelH - 1);
       ctx.stroke();
     }
 
-    // Muzzle Crown Indicator
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = '#3b82f6';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(boreEndX, barrelY - 2);
     ctx.lineTo(boreEndX, barrelY + barrelH + 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '9px Inter, sans-serif';
+    ctx.fillStyle = '#9ca3af';
     ctx.textAlign = 'right';
     ctx.fillText('Muzzle Exit', boreEndX, barrelY + barrelH + 14);
 
-    // 3. SAAMI / CIP Maximum Allowable Pressure (MAP) Redline
+    // MAP limit line
     const mapY = getYPressure(mapPressureBar);
-    if (mapY >= padding.top && mapY <= padding.top + chartHeight) {
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
-      ctx.lineWidth = 1.5;
+    if (mapY >= CHART_PADDING.top && mapY <= CHART_PADDING.top + chartHeight) {
+      ctx.strokeStyle = 'rgba(220, 76, 76, 0.75)';
+      ctx.lineWidth = 1.25;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
-      ctx.moveTo(padding.left, mapY);
-      ctx.lineTo(padding.left + chartWidth, mapY);
+      ctx.moveTo(CHART_PADDING.left, mapY);
+      ctx.lineTo(CHART_PADDING.left + chartWidth, mapY);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = '#ef4444';
-      ctx.font = '10px Inter, sans-serif';
+      ctx.fillStyle = '#dc6b6b';
+      ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`MAP Limit (${formatPressure(mapPressureBar, isMetric)})`, padding.left + 8, mapY - 6);
+      ctx.fillText(`MAP (${formatPressure(mapPressureBar, isMetric, pressureUnit)})`, CHART_PADDING.left + 6, mapY - 5);
     }
 
     if (result.steps.length === 0) return;
 
-    // 4. OBT Harmonic Node Lines (if enabled)
+    // OBT node lines
     if (showOBT && obtMarkerLocations.length > 0) {
       for (const marker of obtMarkerLocations) {
         const markerX = getX(marker.travelIn);
-        ctx.strokeStyle = marker.status === 'exact' ? '#a855f7' : 'rgba(168, 85, 247, 0.4)';
+        ctx.strokeStyle = marker.status === 'exact' ? '#93c5fd' : 'rgba(147, 197, 253, 0.35)';
         ctx.lineWidth = marker.status === 'exact' ? 1.5 : 1;
         ctx.setLineDash([3, 4]);
         ctx.beginPath();
-        ctx.moveTo(markerX, padding.top);
-        ctx.lineTo(markerX, padding.top + chartHeight);
+        ctx.moveTo(markerX, CHART_PADDING.top);
+        ctx.lineTo(markerX, CHART_PADDING.top + chartHeight);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Node Pill Tag at Top
-        ctx.fillStyle = '#a855f7';
-        ctx.font = '9px JetBrains Mono, monospace';
+        ctx.fillStyle = '#93c5fd';
+        ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(`Node ${marker.nodeNumber}`, markerX, padding.top - 6);
+        ctx.fillText(`N${marker.nodeNumber}`, markerX, CHART_PADDING.top - 6);
       }
     }
 
-    // 5. Propellant Burned Curve Z(x) (Amber dashed line)
+    // Burn % curve
     if (showBurnPct) {
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#d49a3a';
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(getX(result.steps[0].bullet_travel_in), getYBurn(result.steps[0].propellant_burnt_pct));
@@ -250,24 +256,20 @@ export const BallisticsChart: React.FC<BallisticsChartProps> = ({
       ctx.setLineDash([]);
     }
 
-    // 6. Chamber Pressure Curve P(x) (Red gradient fill & stroke)
+    // Chamber pressure curve
     if (showPressure) {
-      const pGrad = ctx.createLinearGradient(0, padding.top, 0, padding.top + chartHeight);
-      pGrad.addColorStop(0, 'rgba(239, 68, 68, 0.22)');
-      pGrad.addColorStop(1, 'rgba(239, 68, 68, 0.0)');
-
+      ctx.fillStyle = 'rgba(220, 76, 76, 0.1)';
       ctx.beginPath();
-      ctx.moveTo(getX(result.steps[0].bullet_travel_in), padding.top + chartHeight);
+      ctx.moveTo(getX(result.steps[0].bullet_travel_in), CHART_PADDING.top + chartHeight);
       for (const s of result.steps) {
         ctx.lineTo(getX(s.bullet_travel_in), getYPressure(s.chamber_pressure_bar));
       }
-      ctx.lineTo(getX(result.steps[result.steps.length - 1].bullet_travel_in), padding.top + chartHeight);
+      ctx.lineTo(getX(result.steps[result.steps.length - 1].bullet_travel_in), CHART_PADDING.top + chartHeight);
       ctx.closePath();
-      ctx.fillStyle = pGrad;
       ctx.fill();
 
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#dc4c4c';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(getX(result.steps[0].bullet_travel_in), getYPressure(result.steps[0].chamber_pressure_bar));
       for (const s of result.steps) {
@@ -275,30 +277,21 @@ export const BallisticsChart: React.FC<BallisticsChartProps> = ({
       }
       ctx.stroke();
 
-      // Peak Pressure Beacon & Callout
       const pmaxX = getX(result.max_pressure_travel_in);
       const pmaxY = getYPressure(result.max_pressure_bar);
-
-      // Halo glow
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+      ctx.fillStyle = '#dc4c4c';
       ctx.beginPath();
-      ctx.arc(pmaxX, pmaxY, 8, 0, 2 * Math.PI);
+      ctx.arc(pmaxX, pmaxY, 3.5, 0, Math.PI * 2);
       ctx.fill();
-
-      // Center dot
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(pmaxX, pmaxY, 4, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#e6edf3';
+      ctx.lineWidth = 1.25;
       ctx.stroke();
     }
 
-    // 7. Projectile Velocity Curve V(x) (Cyan stroke)
+    // Velocity curve
     if (showVelocity) {
-      ctx.strokeStyle = '#06b6d4';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
       ctx.moveTo(getX(result.steps[0].bullet_travel_in), getYVelocity(result.steps[0].bullet_velocity_fps));
       for (const s of result.steps) {
@@ -306,209 +299,187 @@ export const BallisticsChart: React.FC<BallisticsChartProps> = ({
       }
       ctx.stroke();
     }
-
-    // 8. Interactive Crosshair & Tracking Marker
-    if (mousePos && hoverStep) {
-      const curX = getX(hoverStep.bullet_travel_in);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(curX, padding.top);
-      ctx.lineTo(curX, padding.top + chartHeight + barrelH + 6);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Highlight point on Pressure curve
-      if (showPressure) {
-        const py = getYPressure(hoverStep.chamber_pressure_bar);
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(curX, py, 4, 0, 2 * Math.PI);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-
-      // Highlight point on Velocity curve
-      if (showVelocity) {
-        const vy = getYVelocity(hoverStep.bullet_velocity_fps);
-        ctx.fillStyle = '#06b6d4';
-        ctx.beginPath();
-        ctx.arc(curX, vy, 4, 0, 2 * Math.PI);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
   }, [
+    size,
     result,
-    barrelLengthInches,
+    maxTravel,
+    maxPressure,
+    maxVelocity,
     caseLengthInches,
     mapPressureBar,
     isMetric,
+    pressureUnit,
     showPressure,
     showVelocity,
     showBurnPct,
     showOBT,
     obtMarkerLocations,
-    mousePos,
-    hoverStep,
   ]);
 
-  // Handle Mouse Hover for Telemetry
+  // Size overlay canvas only when container dimensions change
+  useEffect(() => {
+    const overlay = overlayCanvasRef.current;
+    const { width, height } = size;
+    if (!overlay || width <= 0 || height <= 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    overlay.width = width * dpr;
+    overlay.height = height * dpr;
+  }, [size]);
+
+  // Lightweight crosshair overlay draw on hover without touching the base curve canvas
+  useEffect(() => {
+    const overlay = overlayCanvasRef.current;
+    const { width, height } = size;
+    if (!overlay || width <= 0 || height <= 0) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const ctx = overlay.getContext('2d');
+    if (!ctx) return;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    if (!hoverStep) return;
+
+    const chartWidth = width - CHART_PADDING.left - CHART_PADDING.right;
+    const chartHeight = height - CHART_PADDING.top - CHART_PADDING.bottom;
+    if (chartWidth <= 20 || chartHeight <= 20) return;
+
+    const curX = CHART_PADDING.left + (hoverStep.bullet_travel_in / maxTravel) * chartWidth;
+    ctx.strokeStyle = 'rgba(230, 237, 243, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(curX, CHART_PADDING.top);
+    ctx.lineTo(curX, CHART_PADDING.top + chartHeight + 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (showPressure) {
+      const py = CHART_PADDING.top + chartHeight - (hoverStep.chamber_pressure_bar / maxPressure) * chartHeight;
+      ctx.fillStyle = '#dc4c4c';
+      ctx.beginPath();
+      ctx.arc(curX, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e6edf3';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    if (showVelocity) {
+      const vy = CHART_PADDING.top + chartHeight - (hoverStep.bullet_velocity_fps / maxVelocity) * chartHeight;
+      ctx.fillStyle = '#3b82f6';
+      ctx.beginPath();
+      ctx.arc(curX, vy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e6edf3';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }, [size, hoverStep, maxTravel, maxPressure, maxVelocity, showPressure, showVelocity]);
+
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
+    const canvas = overlayCanvasRef.current;
     if (!canvas || result.steps.length === 0) return;
 
     const rect = canvas.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+    const chartWidth = rect.width - CHART_PADDING.left - CHART_PADDING.right;
+    if (chartWidth <= 0) return;
 
-    const padding = { left: 86, right: 80 };
-    const chartWidth = canvas.clientWidth - padding.left - padding.right;
-    const clampedX = Math.max(0, Math.min(chartWidth, mouseX - padding.left));
-    const targetTravel = (clampedX / chartWidth) * barrelLengthInches;
+    const clampedX = Math.max(0, Math.min(chartWidth, mouseX - CHART_PADDING.left));
+    const targetTravel = (clampedX / chartWidth) * maxTravel;
 
-    let closest = result.steps[0];
-    let minDiff = Math.abs(closest.bullet_travel_in - targetTravel);
-
-    for (const step of result.steps) {
-      const diff = Math.abs(step.bullet_travel_in - targetTravel);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closest = step;
-      }
+    // Binary search over monotonic bullet_travel_in steps
+    const steps = result.steps;
+    let lo = 0;
+    let hi = steps.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (steps[mid].bullet_travel_in <= targetTravel) lo = mid;
+      else hi = mid;
     }
+    const closest =
+      Math.abs(steps[lo].bullet_travel_in - targetTravel) <=
+      Math.abs(steps[hi].bullet_travel_in - targetTravel)
+        ? steps[lo]
+        : steps[hi];
 
-    setHoverStep(closest);
-    setMousePos({ x: mouseX, y: mouseY });
+    setHoverStep((prev) => (prev === closest ? prev : closest));
   };
 
   const handleMouseLeave = () => {
     setHoverStep(null);
-    setMousePos(null);
   };
 
   return (
-    <div
-      ref={containerRef}
-      style={{
-        position: 'relative',
-        flex: 1,
-        minHeight: '350px',
-        backgroundColor: 'var(--bg-card)',
-        border: '1px solid var(--border-color)',
-        borderRadius: '8px',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
-      }}
-    >
-      {/* Interactive Legend Header & Telemetry Bar */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '8px 14px',
-        borderBottom: '1px solid var(--border-color)',
-        backgroundColor: 'var(--bg-secondary)',
-        fontSize: '11px',
-        gap: '12px',
-        flexWrap: 'wrap',
-      }}>
-        {/* Curve Visibility Checkbox Toggles */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer', userSelect: 'none' }}>
-            <input
-              type="checkbox"
-              checked={showPressure}
-              onChange={(e) => setShowPressure(e.target.checked)}
-              style={{ accentColor: '#ef4444' }}
-            />
-            <span style={{ width: '8px', height: '3px', backgroundColor: '#ef4444', borderRadius: '1px' }} />
-            <span style={{ color: '#ef4444', fontWeight: 600 }}>Chamber Pressure P(x)</span>
+    <div className="chart-panel">
+      <div className="chart-header">
+        <div className="chart-legend-group">
+          <label className="chart-toggle">
+            <input type="checkbox" checked={showPressure} onChange={(e) => setShowPressure(e.target.checked)} />
+            <span className="legend-swatch swatch-pressure" />
+            <span className="legend-label-pressure">Pressure P(x)</span>
           </label>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer', userSelect: 'none' }}>
-            <input
-              type="checkbox"
-              checked={showVelocity}
-              onChange={(e) => setShowVelocity(e.target.checked)}
-              style={{ accentColor: '#06b6d4' }}
-            />
-            <span style={{ width: '8px', height: '3px', backgroundColor: '#06b6d4', borderRadius: '1px' }} />
-            <span style={{ color: '#06b6d4', fontWeight: 600 }}>Velocity V(x)</span>
+          <label className="chart-toggle">
+            <input type="checkbox" checked={showVelocity} onChange={(e) => setShowVelocity(e.target.checked)} />
+            <span className="legend-swatch swatch-velocity" />
+            <span className="legend-label-velocity">Velocity V(x)</span>
           </label>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer', userSelect: 'none' }}>
-            <input
-              type="checkbox"
-              checked={showBurnPct}
-              onChange={(e) => setShowBurnPct(e.target.checked)}
-              style={{ accentColor: '#f59e0b' }}
-            />
-            <span style={{ width: '8px', height: '2px', backgroundColor: '#f59e0b', borderTop: '1px dashed #f59e0b' }} />
-            <span style={{ color: '#f59e0b', fontWeight: 600 }}>Powder Burn Z(x)</span>
+          <label className="chart-toggle">
+            <input type="checkbox" checked={showBurnPct} onChange={(e) => setShowBurnPct(e.target.checked)} />
+            <span className="legend-swatch swatch-burn" />
+            <span className="legend-label-burn">Burn Z(x)</span>
           </label>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer', userSelect: 'none' }}>
-            <input
-              type="checkbox"
-              checked={showOBT}
-              onChange={(e) => setShowOBT(e.target.checked)}
-              style={{ accentColor: '#a855f7' }}
-            />
-            <span style={{ width: '8px', height: '2px', backgroundColor: '#a855f7' }} />
-            <span style={{ color: '#a855f7', fontWeight: 600 }}>OBT Nodes</span>
+          <label className="chart-toggle">
+            <input type="checkbox" checked={showOBT} onChange={(e) => setShowOBT(e.target.checked)} />
+            <span className="legend-swatch swatch-obt" />
+            <span className="legend-label-obt">OBT Nodes</span>
           </label>
         </div>
 
-        {/* Live Hover Crosshair Telemetry HUD */}
         {hoverStep ? (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            fontFamily: 'var(--font-mono)',
-            fontSize: '11px',
-            color: 'var(--text-primary)',
-            backgroundColor: 'var(--bg-tertiary)',
-            padding: '3px 10px',
-            borderRadius: '4px',
-            border: '1px solid var(--border-color)',
-          }}>
-            <span>Travel: <strong>{formatLength(hoverStep.bullet_travel_in, 2, isMetric)}</strong></span>
-            <span>P: <strong style={{ color: '#ef4444' }}>{formatPressure(hoverStep.chamber_pressure_bar, isMetric)}</strong></span>
-            <span>V: <strong style={{ color: '#06b6d4' }}>{formatVelocity(hoverStep.bullet_velocity_fps, isMetric)}</strong></span>
-            <span>Burned: <strong style={{ color: '#f59e0b' }}>{hoverStep.propellant_burnt_pct}%</strong></span>
-            <span>t: <strong>{hoverStep.time_ms.toFixed(3)} ms</strong></span>
+          <div className="chart-hud">
+            <span>
+              x: <strong>{formatLength(hoverStep.bullet_travel_in, 2, isMetric)}</strong>
+            </span>
+            <span>
+              P: <strong className="legend-label-pressure">{formatPressure(hoverStep.chamber_pressure_bar, isMetric, pressureUnit)}</strong>
+            </span>
+            <span>
+              V: <strong className="legend-label-velocity">{formatVelocity(hoverStep.bullet_velocity_fps, isMetric)}</strong>
+            </span>
+            <span>
+              Z: <strong className="legend-label-burn">{hoverStep.propellant_burnt_pct}%</strong>
+            </span>
+            <span>
+              t: <strong>{hoverStep.time_ms.toFixed(3)} ms</strong>
+            </span>
           </div>
         ) : (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            fontFamily: 'var(--font-mono)',
-            fontSize: '10px',
-            color: 'var(--text-muted)',
-          }}>
-            <span>Peak at: <strong style={{ color: 'var(--text-secondary)' }}>{formatLength(result.max_pressure_travel_in, 2, isMetric)}</strong></span>
-            <span>Muzzle: <strong style={{ color: 'var(--text-secondary)' }}>{formatLength(barrelLengthInches, 1, isMetric)}</strong></span>
+          <div className="chart-meta">
+            <span>
+              Peak: <strong>{formatLength(result.max_pressure_travel_in, 2, isMetric)}</strong>
+            </span>
+            <span>
+              Muzzle: <strong>{formatLength(barrelLengthInches, 1, isMetric)}</strong>
+            </span>
           </div>
         )}
       </div>
 
-      {/* Main Canvas */}
-      <canvas
-        ref={canvasRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        style={{ width: '100%', height: '100%', cursor: 'crosshair', display: 'block' }}
-      />
+      <div ref={canvasWrapRef} className="chart-canvas-wrap">
+        <canvas ref={baseCanvasRef} className="chart-canvas" />
+        <canvas
+          ref={overlayCanvasRef}
+          onMouseMove={handleMouseMove}
+          onMouseLeave={handleMouseLeave}
+          className="chart-canvas chart-overlay"
+        />
+      </div>
     </div>
   );
 };

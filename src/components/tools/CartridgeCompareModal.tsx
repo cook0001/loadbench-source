@@ -215,8 +215,8 @@ export const CartridgeCompareModal: React.FC<CartridgeCompareModalProps> = ({
             {/* Load A Banner */}
             <div
               style={{
-                backgroundColor: 'rgba(0, 210, 255, 0.06)',
-                border: '1px solid rgba(0, 210, 255, 0.3)',
+                backgroundColor: 'rgba(59, 130, 246, 0.06)',
+                border: '1px solid rgba(59, 130, 246, 0.3)',
                 borderRadius: '6px',
                 padding: '12px',
               }}

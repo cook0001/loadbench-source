@@ -1,31 +1,31 @@
-# Reloading Safety & Simulation Software Legal Disclaimer
+# Reloading Safety & Simulation Disclaimer
 
-### WARNING: MANDATORY SAFETY NOTICE
+LoadBench is a computational interior and exterior ballistics simulator intended for theoretical modeling, comparison, and education. It is not a substitute for certified laboratory pressure testing with calibrated piezoelectric transducers in accordance with SAAMI, CIP, or NATO standards.
 
-**LOADBENCH IS A COMPUTATIONAL INTERIOR BALLISTICS SIMULATION TOOL DESIGNED FOR THEORETICAL ANALYSIS, ESTIMATION, AND RESEARCH. IT IS NOT A SUBSTITUTE FOR CERTIFIED LABORATORY PRESSURE TESTING CONDUCTED WITH CALIBRATED PIEZOELECTRIC TRANSDUCERS OR COPPER CRUSHERS IN ACCORDANCE WITH SAAMI, CIP, OR NATO STANDARDS.**
+## 1. Inherent Hazards of Ammunition Handloading
 
----
+Assembling ammunition involves flammable propellants, impact-sensitive primers, and chamber pressures that can exceed 65,000 psi (4,480 bar). Incorrect loads or defective components can cause firearm destruction, severe injury, or death.
 
-## 1. Reloading Is Inherently Hazardous
-The assembly and handloading of ammunition involves flammable and explosive propellants, high-energy primers, and extreme chamber pressures that can exceed 65,000 psi (4,480 bar). Improperly assembled ammunition can cause **catastrophic firearm destruction, severe personal injury, permanent disability, or death**.
+## 2. Limitations of Mathematical Models
 
-## 2. Theoretical Mathematical Models
-All interior ballistics calculations in LoadBench—including peak pressure, muzzle velocity, burn rate progression, and temperature coefficients—are derived from mathematical approximations (Noble-Abel equation of state, Vieille's burning law, and empirical closed-bomb data). Physical firearms deviate from theoretical models due to:
-- **Component Lot Variations**: Propellant burn rates ($Ba$) vary by $\pm 3-5\%$ between production batches.
-- **Primer Brisance Deviations**: Different primer brands, lots, and cup hardnesses generate widely varying initial pressures.
-- **Case Capacity Discrepancies**: Internal water capacity varies substantially across brass manufacturers and individual lot wall thicknesses.
-- **Firearm Chamber & Bore Dimensional Tolerances**: Custom match chambers, tight necks, throat erosion, barrel groove dimensions, and land engraving angles drastically alter peak pressure.
+All calculated pressures, velocities, burn ratios, and trajectories are mathematical approximations based on empirical component averages. Real firearms deviate from modeled outputs due to:
 
-## 3. Mandatory 10% Reduction Rule
-**ALWAYS REDUCE STARTING CHARGE BY A MINIMUM OF 10% BELOW ANY MAXIMUM CHARGE ESTIMATE AND WORK UP IN SLOW, CONTROLLED INCREMENTS (0.2 TO 0.5 GRAINS).**
+- Propellant lot-to-lot burn rate variance (typically ±3% to ±5%).
+- Primer brisance, cup hardness, and ignition variance across lots and brands.
+- Case internal water capacity differences across brass brands and wall thickness.
+- Chamber dimensions, neck clearance, throat erosion, bore diameter, and engraving resistance.
 
-Immediately cease firing and inspect fired cases upon observing any indication of excessive pressure:
-- Flattened, cratered, or pierced primers
-- Difficult or sticky bolt lift
-- Shiny ejector marks or brass extrusion into the bolt face ejector hole
-- Head separation rings or case split necks
+## 3. Mandatory 10% Starting Reduction
+
+Always reduce starting powder charges by at least 10% below any estimated maximum charge and work up in small increments (0.2 to 0.5 gr for rifle, 0.1 to 0.2 gr for handgun), cross-referencing published reloading manuals from component manufacturers.
+
+Stop firing immediately and inspect fired cases if you observe any overpressure indicator:
+
+- Flattened, cratered, or pierced primers.
+- Heavy or sticky bolt lift.
+- Ejector marks or brass flow into bolt-face recesses.
+- Abnormal case-head expansion or split necks.
 
 ## 4. Limitation of Liability
-The creators, developers, distributors, and copyright holders of LoadBench shall NOT be held liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, damage to firearms, equipment, personal injury, or loss of life) arising in any way out of the use of this software, its databases, or its computational predictions.
 
-**BY USING LOADBENCH, YOU EXPLICITLY ASSUME FULL RESPONSIBILITY FOR ALL AMMUNITION ASSEMBLED AND FIRED.**
+LoadBench is provided "as is" under the [BSD 3-Clause License](../LICENSE), without warranty of any kind. You assume full responsibility for verifying and safely assembling any ammunition.

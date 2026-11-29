@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Printer, Tag } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CartridgeSpec } from '../../types/cartridge';
@@ -6,6 +6,13 @@ import { ProjectileSpec } from '../../types/projectile';
 import { PropellantSpec } from '../../types/propellant';
 import { PrimerSpec } from '../../types/primer';
 import { SimulationResult } from '../../types/ballistics';
+import { PressureUnit } from '../../types/settings';
+import {
+  formatPressure,
+  formatVelocity,
+  formatWeight,
+  formatLength,
+} from '../../utils/formatters';
 
 interface AmmoCanLabelModalProps {
   isOpen: boolean;
@@ -19,6 +26,8 @@ interface AmmoCanLabelModalProps {
   barrelLengthInches: number;
   result: SimulationResult;
   isMetric: boolean;
+  pressureUnit?: PressureUnit;
+  defaultLotPrefix?: string;
 }
 
 export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({
@@ -33,229 +42,172 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({
   barrelLengthInches,
   result,
   isMetric,
+  pressureUnit,
+  defaultLotPrefix = 'LB-',
 }) => {
-  const [labelSize, setLabelSize] = useState<'box' | 'can'>('box'); // box: 2x4, can: 3x5
-  const [lotNumber, setLotNumber] = useState<string>(`LB-${Date.now().toString().slice(-6)}`);
+  const [labelSize, setLabelSize] = useState<'box' | 'can'>('box');
+  const [lotNumber, setLotNumber] = useState<string>(
+    `${defaultLotPrefix}${Date.now().toString().slice(-6)}`
+  );
   const [dateLoaded, setDateLoaded] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [notes, setNotes] = useState<string>('Match Target Load');
+  const [notes, setNotes] = useState<string>('Match Load');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const printAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      const qrPayload = JSON.stringify({
-        app: 'ArmoryVault',
-        type: 'handload',
-        cal: cartridge.name,
-        bullet: `${projectile.weight_grains}gr ${projectile.name}`,
-        powder: `${propellant.name} ${chargeGrains}gr`,
-        primer: primer.name,
-        fps: Math.round(result.muzzle_velocity_fps),
-        psi: Math.round(result.max_pressure_psi),
-        lot: lotNumber,
-      });
+    if (!isOpen) return;
+    const qrPayload = JSON.stringify({
+      source: 'LoadBench',
+      type: 'handload',
+      cal: cartridge.name,
+      bullet: `${projectile.weight_grains}gr ${projectile.name}`,
+      powder: `${propellant.name} ${chargeGrains}gr`,
+      primer: primer.name,
+      fps: Math.round(result.muzzle_velocity_fps),
+      psi: Math.round(result.max_pressure_psi),
+      lot: lotNumber,
+    });
 
-      QRCode.toDataURL(qrPayload, { width: 140, margin: 1 })
-        .then(url => setQrDataUrl(url))
-        .catch(err => console.error('Failed to generate QR code:', err));
-    }
+    QRCode.toDataURL(qrPayload, { width: 140, margin: 1 })
+      .then((url) => setQrDataUrl(url))
+      .catch(() => setQrDataUrl(''));
   }, [isOpen, cartridge, projectile, propellant, chargeGrains, primer, result, lotNumber]);
 
   if (!isOpen) return null;
 
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const coal = cartridge.coal_in || (cartridge.case_length_in + projectile.length_in - seatingDepthInches);
+  const coal = cartridge.coal_in || cartridge.case_length_in + projectile.length_in - seatingDepthInches;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '680px', width: '95vw', maxHeight: '88vh' }}>
-        {/* Header */}
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Tag size={16} color="var(--accent-cyan)" />
-            <span style={{ fontSize: '13px', fontWeight: 700 }}>
-              Printable Ammo Can &amp; Box Label Generator
-            </span>
+    <div className="modal-overlay print-overlay" onClick={onClose}>
+      <div className="modal-content modal-md print-container" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header no-print">
+          <div className="modal-title">
+            <Tag size={16} className="accent-icon" />
+            <span>Ammo Can &amp; Cartridge Box Label</span>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close label generator">
             <X size={16} />
           </button>
         </div>
 
-        {/* Configuration Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)', gap: '12px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label className="input-label" style={{ margin: 0 }}>Format:</label>
+        <div className="modal-toolbar no-print">
+          <div className="segmented-group">
             <button
+              type="button"
               onClick={() => setLabelSize('box')}
-              style={{
-                padding: '4px 8px',
-                borderRadius: '4px',
-                fontSize: '11px',
-                border: labelSize === 'box' ? '1px solid var(--accent-cyan)' : '1px solid var(--border-color)',
-                backgroundColor: labelSize === 'box' ? 'rgba(0, 210, 255, 0.15)' : 'transparent',
-                color: labelSize === 'box' ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-                cursor: 'pointer',
-              }}
+              className={`segment-btn ${labelSize === 'box' ? 'active' : ''}`}
             >
-              2" × 4" Cartridge Box
+              2&quot; × 4&quot; Box
             </button>
             <button
+              type="button"
               onClick={() => setLabelSize('can')}
-              style={{
-                padding: '4px 8px',
-                borderRadius: '4px',
-                fontSize: '11px',
-                border: labelSize === 'can' ? '1px solid var(--accent-cyan)' : '1px solid var(--border-color)',
-                backgroundColor: labelSize === 'can' ? 'rgba(0, 210, 255, 0.15)' : 'transparent',
-                color: labelSize === 'can' ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-                cursor: 'pointer',
-              }}
+              className={`segment-btn ${labelSize === 'can' ? 'active' : ''}`}
             >
-              3" × 5" Metal Ammo Can
+              3&quot; × 5&quot; Ammo Can
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="flex-row-gap-8">
             <input
               type="text"
-              className="input-control"
+              className="input-control input-sm"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Label Note"
-              style={{ width: '130px', fontSize: '11px', padding: '4px 8px' }}
+              placeholder="Note"
             />
             <input
               type="text"
-              className="input-control"
+              className="input-control input-xs"
               value={lotNumber}
               onChange={(e) => setLotNumber(e.target.value)}
               placeholder="Lot #"
-              style={{ width: '90px', fontSize: '11px', padding: '4px 8px' }}
             />
             <input
               type="date"
-              className="input-control"
+              className="input-control input-date"
               value={dateLoaded}
               onChange={(e) => setDateLoaded(e.target.value)}
-              style={{ width: '115px', fontSize: '11px', padding: '4px 8px' }}
             />
           </div>
         </div>
 
-        {/* Printable Label Preview Area */}
-        <div style={{ padding: '24px', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: 'var(--bg-primary)', overflowY: 'auto' }}>
-          <div
-            ref={printAreaRef}
-            className="printable-label"
-            style={{
-              width: labelSize === 'box' ? '400px' : '480px',
-              backgroundColor: '#ffffff',
-              color: '#111827',
-              borderRadius: '6px',
-              padding: '16px',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
-              border: '2px solid #111827',
-              fontFamily: 'Inter, -apple-system, sans-serif',
-            }}
-          >
-            {/* Top Label Banner */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111827', paddingBottom: '8px', marginBottom: '10px' }}>
+        <div className="print-stage">
+          <div className={`printable-label ${labelSize === 'can' ? 'printable-label-can' : ''}`}>
+            <div className="print-sheet-header">
               <div>
-                <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700, color: '#4b5563' }}>
-                  LOADBENCH PRECISION HANDLOAD
-                </div>
-                <div style={{ fontSize: '18px', fontWeight: 900, color: '#111827', letterSpacing: '-0.02em' }}>
-                  {cartridge.name}
-                </div>
+                <div className="print-eyebrow">LOADBENCH HANDLOAD LABEL</div>
+                <div className="print-title">{cartridge.name}</div>
               </div>
-              <div style={{ textAlign: 'right', fontSize: '10px', color: '#4b5563' }}>
-                <div><strong>LOT:</strong> {lotNumber}</div>
-                <div><strong>DATE:</strong> {dateLoaded}</div>
+              <div className="print-meta-right">
+                <div>
+                  <strong>LOT:</strong> {lotNumber}
+                </div>
+                <div>
+                  <strong>DATE:</strong> {dateLoaded}
+                </div>
               </div>
             </div>
 
-            {/* Main Label Body & QR Code */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', gap: '10px', alignItems: 'center' }}>
-              <div style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <div className="print-label-body">
+              <div className="print-spec-list">
                 <div>
-                  <span style={{ color: '#6b7280', fontWeight: 600 }}>PROJECTILE: </span>
-                  <strong style={{ color: '#111827' }}>{projectile.weight_grains} gr {projectile.name}</strong>
+                  <span className="print-key">PROJECTILE:</span>{' '}
+                  <strong>
+                    {formatWeight(projectile.weight_grains, 1, isMetric)} {projectile.name}
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#6b7280', fontWeight: 600 }}>POWDER: </span>
-                  <strong style={{ color: '#111827' }}>{propellant.name} — {chargeGrains} gr</strong>
+                  <span className="print-key">POWDER:</span>{' '}
+                  <strong>
+                    {propellant.name} — {formatWeight(chargeGrains, 1, isMetric)}
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#6b7280', fontWeight: 600 }}>PRIMER: </span>
-                  <strong style={{ color: '#111827' }}>{primer.name} ({primer.pocket_size.replace('_', ' ')})</strong>
+                  <span className="print-key">PRIMER:</span>{' '}
+                  <strong>
+                    {primer.name} ({primer.pocket_size.replace('_', ' ')})
+                  </strong>
                 </div>
                 <div>
-                  <span style={{ color: '#6b7280', fontWeight: 600 }}>COAL / SEATING: </span>
-                  <strong style={{ color: '#111827' }}>{coal.toFixed(3)}" (Seat: {seatingDepthInches.toFixed(3)}")</strong>
+                  <span className="print-key">COAL / SEAT:</span>{' '}
+                  <strong>
+                    {formatLength(coal, 3, isMetric)} (Seat: {formatLength(seatingDepthInches, 3, isMetric)})
+                  </strong>
                 </div>
                 {notes && (
                   <div>
-                    <span style={{ color: '#6b7280', fontWeight: 600 }}>NOTE: </span>
-                    <span style={{ color: '#374151', fontStyle: 'italic' }}>{notes}</span>
+                    <span className="print-key">NOTE:</span> <em>{notes}</em>
                   </div>
                 )}
-                <div style={{ marginTop: '4px', paddingTop: '4px', borderTop: '1px dashed #d1d5db', display: 'flex', gap: '12px' }}>
+                <div className="print-metrics-row">
                   <div>
-                    <span style={{ color: '#6b7280', fontSize: '10px' }}>MUZZLE VEL: </span>
-                    <strong style={{ color: '#047857' }}>
-                      {isMetric ? `${Math.round(result.muzzle_velocity_fps * 0.3048)} m/s` : `${Math.round(result.muzzle_velocity_fps)} fps`}
-                    </strong>
-                    <span style={{ color: '#6b7280', fontSize: '9px', marginLeft: '3px' }}>({barrelLengthInches}" bbl)</span>
+                    <span className="print-key">MV:</span>{' '}
+                    <strong>{formatVelocity(result.muzzle_velocity_fps, isMetric)}</strong> (
+                    {formatLength(barrelLengthInches, 1, isMetric)} bbl)
                   </div>
                   <div>
-                    <span style={{ color: '#6b7280', fontSize: '10px' }}>PEAK PRESS: </span>
-                    <strong style={{ color: '#b91c1c' }}>
-                      {isMetric ? `${Math.round(result.max_pressure_bar)} bar` : `${Math.round(result.max_pressure_psi).toLocaleString()} psi`}
-                    </strong>
+                    <span className="print-key">PMAX:</span>{' '}
+                    <strong>{formatPressure(result.max_pressure_bar, isMetric, pressureUnit)}</strong>
                   </div>
                 </div>
               </div>
 
-              {/* QR Code Container */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                {qrDataUrl && (
-                  <img
-                    src={qrDataUrl}
-                    alt="ArmoryVault QR Code"
-                    style={{ width: '80px', height: '80px', borderRadius: '4px', border: '1px solid #e5e7eb' }}
-                  />
-                )}
-                <span style={{ fontSize: '8px', color: '#6b7280', fontWeight: 700, marginTop: '2px' }}>
-                  ARMORYVAULT
-                </span>
+              <div className="print-qr-col">
+                {qrDataUrl && <img src={qrDataUrl} alt="Handload QR Code" className="print-qr-img" />}
+                <span className="print-qr-caption">LOADBENCH QR</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="modal-footer" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            Scannable with ArmoryVault Companion App &amp; Desktop Scanner
-          </span>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={onClose} className="btn-action" style={{ padding: '6px 14px', fontSize: '11px', cursor: 'pointer' }}>
-              Close
-            </button>
-            <button
-              onClick={handlePrint}
-              className="btn-primary"
-              style={{ padding: '6px 16px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
-            >
-              <Printer size={13} />
-              <span>Print Label</span>
-            </button>
-          </div>
+        <div className="modal-footer no-print">
+          <button type="button" onClick={onClose} className="btn btn-secondary">
+            Close
+          </button>
+          <button type="button" onClick={() => window.print()} className="btn btn-primary">
+            <Printer size={13} />
+            <span>Print Label</span>
+          </button>
         </div>
       </div>
     </div>

@@ -1,7 +1,14 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Crosshair, Compass, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { ProjectileSpec } from '../../types/projectile';
-import { calculateGyroscopicStability, StabilityResult } from '../../utils/stabilityEngine';
+import { StabilityResult } from '../../utils/stabilityEngine';
+import {
+  grainsToGrams,
+  gramsToGrains,
+  inchesToMm,
+  mmToInches,
+  formatLength,
+} from '../../utils/formatters';
 
 interface ProjectileDeckProps {
   projectiles: ProjectileSpec[];
@@ -15,7 +22,7 @@ interface ProjectileDeckProps {
   onChangeTouchingLands: (touching: boolean) => void;
   cartridgeBulletDiaIn: number;
   usableChamberVolCm3: number;
-  muzzleVelocityFps: number;
+  stability: StabilityResult;
   isMetric: boolean;
 }
 
@@ -31,106 +38,101 @@ export const ProjectileDeck: React.FC<ProjectileDeckProps> = ({
   onChangeTouchingLands,
   cartridgeBulletDiaIn,
   usableChamberVolCm3,
-  muzzleVelocityFps,
+  stability,
   isMetric,
 }) => {
   const [showAllCalibers, setShowAllCalibers] = useState<boolean>(false);
   const [brandFilter, setBrandFilter] = useState<string>('all');
 
-  // Caliber-matched projectiles
+  // Reset brand filter when cartridge caliber changes so dropdown never goes blank
+  useEffect(() => {
+    setBrandFilter('all');
+  }, [cartridgeBulletDiaIn]);
+
   const caliberProjectiles = useMemo(() => {
     if (showAllCalibers) return projectiles;
-    return projectiles.filter(p => Math.abs(p.caliber_in - cartridgeBulletDiaIn) <= 0.006);
+    const tight = projectiles.filter((p) => Math.abs(p.caliber_in - cartridgeBulletDiaIn) <= 0.002);
+    if (tight.length > 0) return tight;
+    return projectiles.filter((p) => Math.abs(p.caliber_in - cartridgeBulletDiaIn) <= 0.006);
   }, [projectiles, cartridgeBulletDiaIn, showAllCalibers]);
 
-  // Available manufacturers in this caliber pool
   const manufacturers = useMemo(() => {
     const set = new Set<string>();
-    caliberProjectiles.forEach(p => set.add(p.manufacturer));
+    caliberProjectiles.forEach((p) => set.add(p.manufacturer));
     return Array.from(set).sort();
   }, [caliberProjectiles]);
 
-  // Filter bullets matching manufacturer filter
   const filteredProjectiles = useMemo(() => {
     if (brandFilter === 'all') return caliberProjectiles;
-    return caliberProjectiles.filter(p => p.manufacturer === brandFilter);
+    return caliberProjectiles.filter((p) => p.manufacturer === brandFilter);
   }, [caliberProjectiles, brandFilter]);
 
-  // Group by manufacturer
   const groupedProjectiles = useMemo(() => {
     const map: Record<string, ProjectileSpec[]> = {};
-    filteredProjectiles.forEach(p => {
+    filteredProjectiles.forEach((p) => {
       if (!map[p.manufacturer]) map[p.manufacturer] = [];
       map[p.manufacturer].push(p);
     });
     return map;
   }, [filteredProjectiles]);
 
-  // Gyroscopic stability computation
-  const stability: StabilityResult = useMemo(() => {
-    return calculateGyroscopicStability({
-      bulletWeightGrains: projectile.weight_grains,
-      bulletLengthInches: projectile.length_in,
-      bulletDiameterInches: projectile.caliber_in,
-      barrelTwistInches,
-      muzzleVelocityFps,
-    });
-  }, [projectile, barrelTwistInches, muzzleVelocityFps]);
+  const displayWeight = isMetric
+    ? Number(grainsToGrams(projectile.weight_grains).toFixed(2))
+    : projectile.weight_grains;
+  const displayBulletLen = isMetric
+    ? Number(inchesToMm(projectile.length_in).toFixed(2))
+    : projectile.length_in;
+  const displaySeating = isMetric
+    ? Number(inchesToMm(seatingDepth).toFixed(2))
+    : seatingDepth;
+  const displayTwist = isMetric
+    ? Number(inchesToMm(barrelTwistInches).toFixed(0))
+    : barrelTwistInches;
 
   return (
     <section className="deck-card">
       <div className="deck-header">
         <div className="deck-title">
-          <Crosshair size={14} style={{ flexShrink: 0 }} />
-          <span>2. Projectile &amp; Seating Setup</span>
+          <Crosshair size={14} className="shrink-0" />
+          <span>2. Projectile &amp; Seating</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="flex-row-gap-8">
           <button
+            type="button"
             onClick={() => setShowAllCalibers(!showAllCalibers)}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: showAllCalibers ? 'var(--accent-cyan)' : 'var(--text-muted)',
-              fontSize: '10px',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-              padding: 0,
-            }}
+            className={`inline-link-btn ${showAllCalibers ? 'active' : ''}`}
           >
-            {showAllCalibers ? 'Filtered to Caliber' : `All Calibers (${projectiles.length})`}
+            {showAllCalibers ? 'Match Caliber' : `All (${projectiles.length})`}
           </button>
-          <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>
-            Net Vol: <strong>{usableChamberVolCm3.toFixed(2)} cm³</strong>
+          <span className="deck-meta">
+            Net Vol: <strong className="text-primary">{usableChamberVolCm3.toFixed(2)} cm³</strong>
           </span>
         </div>
       </div>
 
-      {/* Projectile Brand Filter */}
-      <div className="input-field" style={{ marginBottom: '8px' }}>
-        <label className="input-label" style={{ margin: 0, marginBottom: '2px' }}>
-          Projectile Brand Filter
-        </label>
+      <div className="input-field">
+        <label className="input-label">Manufacturer Filter</label>
         <select
-          className="input-control"
+          className="input-control select-sm"
           value={brandFilter}
           onChange={(e) => setBrandFilter(e.target.value)}
-          style={{ fontSize: '11px', padding: '5px 8px', width: '100%' }}
         >
           <option value="all">All Brands ({caliberProjectiles.length} in cal)</option>
-          {manufacturers.map(m => (
-            <option key={m} value={m}>{m} ({caliberProjectiles.filter(p => p.manufacturer === m).length})</option>
+          {manufacturers.map((m) => (
+            <option key={m} value={m}>
+              {m} ({caliberProjectiles.filter((p) => p.manufacturer === m).length})
+            </option>
           ))}
         </select>
       </div>
 
-      {/* Bullet Selector with Manufacturer Grouping */}
       <div className="input-field">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-          <label className="input-label" style={{ margin: 0 }}>
-            Select Projectile ({filteredProjectiles.length} Available in {cartridgeBulletDiaIn}")
+        <div className="label-row">
+          <label className="input-label">
+            Projectile ({filteredProjectiles.length} in {formatLength(cartridgeBulletDiaIn, 3, isMetric)})
           </label>
           {projectile.bc_g1 && (
-            <span style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>
+            <span className="mono-accent">
               G1: {projectile.bc_g1} {projectile.bc_g7 ? `| G7: ${projectile.bc_g7}` : ''}
             </span>
           )}
@@ -139,19 +141,18 @@ export const ProjectileDeck: React.FC<ProjectileDeckProps> = ({
           className="input-control"
           value={projectile.id}
           onChange={(e) => {
-            const found = projectiles.find(p => p.id === e.target.value);
+            const found = projectiles.find((p) => p.id === e.target.value);
             if (found) {
               onChangeProjectile(found);
               onChangeSeatingDepth(found.default_seating_depth_in);
             }
           }}
-          style={{ width: '100%', minWidth: 0, maxWidth: '100%', textOverflow: 'ellipsis' }}
         >
           {Object.entries(groupedProjectiles).map(([mfg, items]) => (
-            <optgroup key={mfg} label={`── ${mfg.toUpperCase()} (${items.length}) ──`}>
-              {items.map(p => (
+            <optgroup key={mfg} label={`${mfg} (${items.length})`}>
+              {items.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({p.weight_grains} gr, L: {p.length_in}")
+                  {p.name} ({p.weight_grains} gr, L: {p.length_in}&quot;)
                 </option>
               ))}
             </optgroup>
@@ -160,156 +161,121 @@ export const ProjectileDeck: React.FC<ProjectileDeckProps> = ({
       </div>
 
       <div className="deck-grid">
-        {/* Bullet Weight */}
         <div className="input-field">
-          <label className="input-label">Weight ({isMetric ? 'g' : 'grains'})</label>
+          <label className="input-label">Weight ({isMetric ? 'g' : 'gr'})</label>
           <input
             type="number"
-            step="0.1"
+            step={isMetric ? '0.05' : '0.5'}
+            min="0.5"
             className="input-control"
-            value={projectile.weight_grains}
+            value={displayWeight}
             onChange={(e) => {
+              const val = parseFloat(e.target.value);
+              if (!Number.isFinite(val) || val <= 0) return;
               onChangeProjectile({
                 ...projectile,
-                weight_grains: parseFloat(e.target.value) || 10,
+                weight_grains: isMetric ? Number(gramsToGrains(val).toFixed(2)) : val,
               });
             }}
           />
         </div>
 
-        {/* Bullet Length */}
         <div className="input-field">
           <label className="input-label">Bullet Length ({isMetric ? 'mm' : 'in'})</label>
           <input
             type="number"
-            step="0.001"
+            step={isMetric ? '0.05' : '0.001'}
+            min="0.1"
             className="input-control"
-            value={isMetric ? Number((projectile.length_in * 25.4).toFixed(2)) : projectile.length_in}
+            value={displayBulletLen}
             onChange={(e) => {
-              const val = parseFloat(e.target.value) || 0.1;
+              const val = parseFloat(e.target.value);
+              if (!Number.isFinite(val) || val <= 0) return;
               onChangeProjectile({
                 ...projectile,
-                length_in: isMetric ? val / 25.4 : val,
+                length_in: isMetric ? mmToInches(val) : val,
               });
             }}
           />
         </div>
 
-        {/* Seating Depth */}
         <div className="input-field">
-          <label className="input-label">Seating Depth into Case ({isMetric ? 'mm' : 'in'})</label>
+          <label className="input-label">Seating Depth ({isMetric ? 'mm' : 'in'})</label>
           <input
             type="number"
-            step="0.005"
+            step={isMetric ? '0.1' : '0.005'}
+            min="0"
             className="input-control"
-            value={seatingDepth}
-            onChange={(e) => onChangeSeatingDepth(parseFloat(e.target.value) || 0)}
+            value={displaySeating}
+            onChange={(e) => {
+              const val = parseFloat(e.target.value);
+              if (!Number.isFinite(val) || val < 0) return;
+              onChangeSeatingDepth(isMetric ? Number(mmToInches(val).toFixed(4)) : val);
+            }}
           />
         </div>
 
-        {/* Barrel Twist Rate */}
         <div className="input-field">
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
-            <label className="input-label" style={{ margin: 0 }}>Rifling Twist Rate</label>
-            <span style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>
-              1:{barrelTwistInches}"
-            </span>
+          <div className="label-row">
+            <label className="input-label">Rifling Twist ({isMetric ? 'mm' : 'in'})</label>
+            <span className="mono-accent">1:{displayTwist}{isMetric ? 'mm' : '"'}</span>
           </div>
           <input
             type="number"
-            step="0.25"
+            step={isMetric ? '5' : '0.25'}
+            min={isMetric ? '50' : '2'}
             className="input-control"
-            value={barrelTwistInches}
-            onChange={(e) => onChangeBarrelTwist(parseFloat(e.target.value) || 8)}
+            value={displayTwist}
+            onChange={(e) => {
+              const val = parseFloat(e.target.value);
+              if (!Number.isFinite(val) || val <= 0) return;
+              onChangeBarrelTwist(isMetric ? mmToInches(val) : val);
+            }}
           />
         </div>
       </div>
 
-      {/* --- RIFLING LEADE ENGAGEMENT (SHOT START PRESSURE) --- */}
-      <div style={{
-        padding: '8px 10px',
-        backgroundColor: 'var(--bg-secondary)',
-        borderRadius: '6px',
-        border: `1px solid ${isTouchingLands ? 'rgba(245, 158, 11, 0.4)' : 'var(--border-color)'}`,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '6px',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <label className="input-label" style={{ margin: 0, fontWeight: 700, color: isTouchingLands ? 'var(--status-caution)' : 'var(--text-secondary)' }}>
+      <div className={`deck-subpanel ${isTouchingLands ? 'subpanel-caution' : ''}`}>
+        <div className="label-row">
+          <span className={`subpanel-title ${isTouchingLands ? 'status-caution-text' : ''}`}>
             Rifling Leade Engagement
-          </label>
-          <span style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: isTouchingLands ? 'var(--status-caution)' : 'var(--text-muted)' }}>
-            {isTouchingLands ? 'P₀ Engraving Spike: +150 bar (+2,175 psi)' : 'Standard Freebore Jump (Normal P₀)'}
+          </span>
+          <span className={`mono-muted ${isTouchingLands ? 'status-caution-text' : ''}`}>
+            {isTouchingLands ? 'P0 Engraving: +150 bar' : 'Standard Freebore Jump'}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div className="segmented-group">
           <button
             type="button"
             onClick={() => onChangeTouchingLands(false)}
-            style={{
-              flex: 1,
-              padding: '5px 8px',
-              fontSize: '11px',
-              fontWeight: !isTouchingLands ? 700 : 500,
-              borderRadius: '4px',
-              border: `1px solid ${!isTouchingLands ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
-              backgroundColor: !isTouchingLands ? 'rgba(6, 182, 212, 0.15)' : 'var(--bg-tertiary)',
-              color: !isTouchingLands ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-              cursor: 'pointer',
-            }}
+            className={`segment-btn ${!isTouchingLands ? 'active' : ''}`}
           >
-            Freebore Jump (Standard)
+            Freebore Jump
           </button>
           <button
             type="button"
             onClick={() => onChangeTouchingLands(true)}
-            style={{
-              flex: 1,
-              padding: '5px 8px',
-              fontSize: '11px',
-              fontWeight: isTouchingLands ? 700 : 500,
-              borderRadius: '4px',
-              border: `1px solid ${isTouchingLands ? 'var(--status-caution)' : 'var(--border-color)'}`,
-              backgroundColor: isTouchingLands ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-tertiary)',
-              color: isTouchingLands ? 'var(--status-caution)' : 'var(--text-secondary)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-            }}
+            className={`segment-btn ${isTouchingLands ? 'active-caution' : ''}`}
           >
             {isTouchingLands && <AlertTriangle size={12} />}
-            <span>Touching / Jammed Lands (+150 bar)</span>
+            <span>Touching Lands (+150 bar)</span>
           </button>
         </div>
       </div>
 
-      {/* --- MILLER GYROSCOPIC STABILITY HUD --- */}
-      <div style={{
-        padding: '8px 12px',
-        backgroundColor: 'var(--bg-secondary)',
-        borderRadius: '6px',
-        border: `1px solid ${stability.statusColor}`,
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Compass size={14} color={stability.statusColor} />
+      <div className={`stability-strip stability-${stability.classification}`}>
+        <div className="flex-row-gap-8">
+          <Compass size={14} className="shrink-0" />
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: stability.statusColor }}>
-              Sg: {stability.sg} &bull; {stability.statusLabel}
+            <div className="stability-title">
+              Sg: {stability.sg} — {stability.statusLabel}
             </div>
-            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-              Optimal Twist: <strong>1:{stability.optimalTwistInches}"</strong> (Min: 1:{stability.minTwistInches}") &bull; BC: {stability.bcRetentionPct}%
+            <div className="muted-caption">
+              Optimal: 1:{isMetric ? `${Math.round(inchesToMm(stability.optimalTwistInches))}mm` : `${stability.optimalTwistInches}"`} (Min: 1:{isMetric ? `${Math.round(inchesToMm(stability.minTwistInches))}mm` : `${stability.minTwistInches}"`}) • BC Retention: {stability.bcRetentionPct}%
             </div>
           </div>
         </div>
-        {stability.classification === 'optimal' && (
-          <ShieldCheck size={16} color="var(--status-safe)" />
-        )}
+        {stability.classification === 'optimal' && <ShieldCheck size={15} className="status-safe-text shrink-0" />}
       </div>
     </section>
   );

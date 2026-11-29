@@ -1,41 +1,36 @@
 import { OBTNode } from '../types/ballistics';
 
 /**
- * Chris Long's Optimal Barrel Time (OBT) harmonic node calculator.
- * Predicts acoustic stress wave transit times in rifle barrels.
+ * Chris Long's Optimal Barrel Time (OBT) acoustic stress-wave reflection model.
+ * Computes target muzzle-exit times (ms) for barrel length L (inches) and nodes 1..7:
+ *   OBT = (A * N + B) * L + C * N + D
+ * using Chris Long's odd/even node coefficients (24" nodes: 0.8160 ms .. 1.4343 ms).
  */
+export function calculateOBTTimeMs(barrelLengthInches: number, nodeNumber: number): number {
+  const L = Math.max(4, Number.isFinite(barrelLengthInches) ? barrelLengthInches : 24);
+  const N = Math.max(1, Math.round(nodeNumber));
+  const isOdd = N % 2 === 1;
 
-// Baseline OBT node transit times for a standard 24" barrel (in milliseconds)
-const OBT_24_INCH_BASELINE: Record<number, number> = {
-  1: 1.625,
-  2: 1.455,
-  3: 1.305,
-  4: 1.170,
-  5: 1.050,
-  6: 0.940,
-  7: 0.840,
-};
+  const A = isOdd ? 4.42642857e-3 : 4.40803571e-3;
+  const B = isOdd ? 2.84942857e-2 : 2.68380952e-2;
+  const C = isOdd ? -3.18785714e-3 : -2.4014881e-3;
+  const D = isOdd ? 2.91180952e-2 : 4.39015873e-2;
 
-/**
- * Calculates theoretical OBT node target times for a given barrel length.
- * Standard scaling is proportional to (barrelLength / 24) to the power of ~1.05
- * based on Chris Long's finite-element acoustic stress propagation model.
- */
+  return (A * N + B) * L + C * N + D;
+}
+
 export function calculateOBTNodes(barrelLengthInches: number, currentBarrelTimeMs: number): OBTNode[] {
-  const scaleFactor = Math.pow(barrelLengthInches / 24.0, 1.035);
-
   const nodes: OBTNode[] = [];
 
   for (let n = 1; n <= 7; n++) {
-    const baseTime = OBT_24_INCH_BASELINE[n];
-    const targetTime = Number((baseTime * scaleFactor).toFixed(4));
+    const targetTime = Number(calculateOBTTimeMs(barrelLengthInches, n).toFixed(4));
     const delta = Number((currentBarrelTimeMs - targetTime).toFixed(4));
     const absDelta = Math.abs(delta);
 
     let status: 'exact' | 'near' | 'off' = 'off';
     if (absDelta <= 0.015) {
       status = 'exact';
-    } else if (absDelta <= 0.040) {
+    } else if (absDelta <= 0.04) {
       status = 'near';
     }
 
@@ -50,11 +45,9 @@ export function calculateOBTNodes(barrelLengthInches: number, currentBarrelTimeM
   return nodes;
 }
 
-/**
- * Finds the nearest OBT node to the current barrel time.
- */
-export function findNearestOBTNode(nodes: OBTNode[]): OBTNode {
-  return nodes.reduce((prev, curr) => 
+export function findNearestOBTNode(nodes: OBTNode[]): OBTNode | null {
+  if (nodes.length === 0) return null;
+  return nodes.reduce((prev, curr) =>
     Math.abs(curr.delta_ms) < Math.abs(prev.delta_ms) ? curr : prev
   );
 }

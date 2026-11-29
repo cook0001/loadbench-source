@@ -58,38 +58,26 @@ export interface SafeChargeEnvelope {
   barrelLengthInches: number;
   mapPressureBar: number;
   mapPressurePsi: number;
-  
-  // Safe Range Bounds
+
   startLoad: SolvedLoadPoint;
   maxSafeLoad: SolvedLoadPoint;
   proofLimitLoad: SolvedLoadPoint;
   bulkFill100Load: SolvedLoadPoint;
   sweetSpotLoad: SolvedLoadPoint | null;
 
-  // OBT Harmonic Nodes
   solvedNodes: SolvedOBTNode[];
-
-  // Workup Stepping Ladder
   ladderSteps: ChargeWorkupStep[];
-
-  // Diagnostics & Suitability
   suitability: PropellantSuitability;
 }
 
-/**
- * Calculates dynamic charge weight bounds based on cartridge water capacity and propellant bulk density.
- */
 function getChargeBounds(input: BallisticsInput): { minBound: number; maxBound: number } {
-  const waterGr = input.cartridge.overflow_capacity_gr_h2o;
-  const bulkDensity = input.propellant.bulk_density_g_cm3 || 0.90;
+  const waterGr = Math.max(2, input.cartridge.overflow_capacity_gr_h2o);
+  const bulkDensity = input.propellant.bulk_density_g_cm3 || 0.9;
   const minBound = Math.max(0.5, Number((waterGr * 0.05).toFixed(1)));
   const maxBound = Math.max(10.0, Number((waterGr * bulkDensity * 1.35).toFixed(1)));
   return { minBound, maxBound };
 }
 
-/**
- * Solves the exact charge weight required to reach a target peak chamber pressure.
- */
 export function solveChargeForPressure(
   baseInput: BallisticsInput,
   targetPressureBar: number
@@ -116,9 +104,6 @@ export function solveChargeForPressure(
   return { chargeGrains: roundedCharge, result: finalSim };
 }
 
-/**
- * Solves the exact charge weight required to reach a target muzzle velocity.
- */
 export function solveChargeForVelocity(
   baseInput: BallisticsInput,
   targetVelocityFps: number
@@ -145,9 +130,6 @@ export function solveChargeForVelocity(
   return { chargeGrains: roundedCharge, result: finalSim };
 }
 
-/**
- * Solves the exact charge weight required to achieve a target filling ratio (loading density %).
- */
 export function solveChargeForFillRatio(
   baseInput: BallisticsInput,
   targetFillPct: number
@@ -155,10 +137,11 @@ export function solveChargeForFillRatio(
   const grossCaseVolCm3 = baseInput.cartridge.overflow_capacity_gr_h2o * 0.06479891;
   const seatingDepthCm = baseInput.seatingDepthInches * 2.54;
   const bulletRadiusCm = (baseInput.cartridge.bullet_diameter_in * 2.54) / 2;
-  const seatedBulletVolCm3 = Math.PI * Math.pow(bulletRadiusCm, 2) * seatingDepthCm * 0.95;
+  const seatedBulletVolCm3 = Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * 0.95;
   const usableChamberVolCm3 = Math.max(0.1, grossCaseVolCm3 - seatedBulletVolCm3);
 
-  const chargeMassG = (targetFillPct / 100) * usableChamberVolCm3 * baseInput.propellant.bulk_density_g_cm3;
+  const chargeMassG =
+    (targetFillPct / 100) * usableChamberVolCm3 * (baseInput.propellant.bulk_density_g_cm3 || 0.92);
   const rawGrains = chargeMassG * 15.4323584;
   const roundedCharge = Number(Math.max(0.5, rawGrains).toFixed(1));
   const result = simulateInteriorBallistics({ ...baseInput, chargeGrains: roundedCharge });
@@ -166,9 +149,6 @@ export function solveChargeForFillRatio(
   return { chargeGrains: roundedCharge, result };
 }
 
-/**
- * Solves the exact charge weight whose barrel transit time matches an acoustic OBT node.
- */
 export function solveChargeForOBTNode(
   baseInput: BallisticsInput,
   targetTimeMs: number
@@ -178,22 +158,18 @@ export function solveChargeForOBTNode(
   let high = maxBound;
   let bestCharge = low;
 
-  // Barrel time decreases as charge weight increases (bullet travels faster)
   for (let iter = 0; iter < 16; iter++) {
     const mid = (low + high) / 2;
     const sim = simulateInteriorBallistics({ ...baseInput, chargeGrains: mid });
     bestCharge = mid;
 
     if (sim.barrel_time_ms > targetTimeMs) {
-      // Transit time is too long -> needs more velocity / higher charge
       low = mid;
     } else {
-      // Transit time is too fast -> needs less charge
       high = mid;
     }
   }
 
-  // Verify that the solved time is close to target (within 0.05 ms)
   const finalCheck = simulateInteriorBallistics({ ...baseInput, chargeGrains: bestCharge });
   if (Math.abs(finalCheck.barrel_time_ms - targetTimeMs) > 0.05) {
     return null;
@@ -204,28 +180,23 @@ export function solveChargeForOBTNode(
   return { chargeGrains: roundedCharge, result: finalSim };
 }
 
-/**
- * Computes the complete safe working range envelope and OBT harmonic nodes.
- */
 export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeChargeEnvelope {
   const mapBar = baseInput.cartridge.max_pressure_bar;
-  const mapPsi = Math.round(mapBar * 14.5038);
+  const mapPsi = Math.round(mapBar * 14.503773773);
 
-  // 1. Solve Maximum Safe Working Load (100.0% MAP)
   const maxSafeLoad = solveChargeForPressure(baseInput, mapBar);
-
-  // 2. Solve Proof / Overpressure Threshold (105.0% MAP)
   const proofLimitLoad = solveChargeForPressure(baseInput, mapBar * 1.05);
 
-  // 3. Solve Standard Starting Load (-10% reduction rule)
-  let rawStartCharge = Number((maxSafeLoad.chargeGrains * 0.90).toFixed(1));
+  // Enforce the mandatory -10% starting reduction rule relative to max safe charge.
+  // Only raise if pressure drops below a relative 45% MAP ignition floor, and never above 90% of max charge.
+  const tenPctReducedCharge = Math.max(0.5, Number((maxSafeLoad.chargeGrains * 0.9).toFixed(1)));
+  let rawStartCharge = tenPctReducedCharge;
   let startSim = simulateInteriorBallistics({ ...baseInput, chargeGrains: rawStartCharge });
 
-  // Sanity check: if 10% reduction drops pressure below 65% MAP or 1700 bar, solve for 72% MAP
-  if (startSim.max_pressure_bar < mapBar * 0.65 || startSim.max_pressure_bar < 1700) {
-    const adjustedStart = solveChargeForPressure(baseInput, mapBar * 0.72);
-    rawStartCharge = adjustedStart.chargeGrains;
-    startSim = adjustedStart.result;
+  if (startSim.max_pressure_bar < mapBar * 0.45) {
+    const floorLoad = solveChargeForPressure(baseInput, mapBar * 0.55);
+    rawStartCharge = Math.min(tenPctReducedCharge, floorLoad.chargeGrains);
+    startSim = simulateInteriorBallistics({ ...baseInput, chargeGrains: rawStartCharge });
   }
 
   const startLoad: SolvedLoadPoint = {
@@ -233,10 +204,8 @@ export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeCharg
     result: startSim,
   };
 
-  // 4. Solve 100% Non-Compressed Case Fill
   const bulkFill100Load = solveChargeForFillRatio(baseInput, 100.0);
 
-  // 5. Compute Chris Long OBT Nodes & Solve Charge Weights
   const theoreticalNodes = calculateOBTNodes(baseInput.barrelLengthInches, maxSafeLoad.result.barrel_time_ms);
   const solvedNodes: SolvedOBTNode[] = [];
 
@@ -244,7 +213,8 @@ export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeCharg
     const solved = solveChargeForOBTNode(baseInput, node.target_time_ms);
     if (!solved) continue;
 
-    const inSafeRange = solved.chargeGrains >= startLoad.chargeGrains && solved.chargeGrains <= maxSafeLoad.chargeGrains;
+    const inSafeRange =
+      solved.chargeGrains >= startLoad.chargeGrains && solved.chargeGrains <= maxSafeLoad.chargeGrains;
     solvedNodes.push({
       nodeNumber: node.node_number,
       targetTimeMs: node.target_time_ms,
@@ -260,8 +230,7 @@ export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeCharg
     });
   }
 
-  // Identify Recommended Sweet Spot Node (safe node closest to midpoint of working range)
-  const safeNodes = solvedNodes.filter(n => n.inSafeRange);
+  const safeNodes = solvedNodes.filter((n) => n.inSafeRange);
   let sweetSpotLoad: SolvedLoadPoint | null = null;
 
   if (safeNodes.length > 0) {
@@ -276,9 +245,8 @@ export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeCharg
     };
   }
 
-  // 6. Generate Workup Stepping Ladder across Safe Range
   let stepIncrement = 0.3;
-  const chargeSpan = maxSafeLoad.chargeGrains - startLoad.chargeGrains;
+  const chargeSpan = Math.max(0.1, maxSafeLoad.chargeGrains - startLoad.chargeGrains);
   if (maxSafeLoad.chargeGrains < 15) {
     stepIncrement = 0.1;
   } else if (maxSafeLoad.chargeGrains < 35) {
@@ -295,7 +263,6 @@ export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeCharg
     const charge = Number((startLoad.chargeGrains + i * calculatedIncrement).toFixed(1));
     const sim = simulateInteriorBallistics({ ...baseInput, chargeGrains: charge });
 
-    // Check OBT node match
     let nearestNodeNum: number | undefined;
     let nearestDelta: number | undefined;
     let isSweet = false;
@@ -334,39 +301,42 @@ export function computeSafeChargeEnvelope(baseInput: BallisticsInput): SafeCharg
     });
   }
 
-  // 7. Assess Propellant Suitability & Diagnostics
   const burnAtMax = maxSafeLoad.result.propellant_burnt_pct;
   const fillAtMax = maxSafeLoad.result.loading_density_pct;
   const diagnostics: string[] = [];
   let verdict: PropellantSuitability['verdict'] = 'optimal';
-  let verdictLabel = 'Highly Balanced Propellant Match';
+  let verdictLabel = 'Balanced Propellant Match';
 
   if (burnAtMax >= 98.0) {
-    diagnostics.push(`Outstanding combustion efficiency (${burnAtMax}% burnt at muzzle; minimal blast & flash).`);
+    diagnostics.push(`High combustion efficiency (${burnAtMax}% burnt at muzzle).`);
   } else if (burnAtMax >= 94.0) {
     diagnostics.push(`Good combustion efficiency (${burnAtMax}% burnt at muzzle).`);
   } else {
-    diagnostics.push(`Incomplete combustion (${(100 - burnAtMax).toFixed(1)}% unburnt powder exiting muzzle; consider a slightly faster powder).`);
+    diagnostics.push(
+      `Incomplete combustion (${(100 - burnAtMax).toFixed(1)}% unburnt at muzzle; consider a faster propellant).`
+    );
   }
 
   if (fillAtMax >= 85.0 && fillAtMax <= 100.0) {
-    diagnostics.push(`Optimal case loading density (${fillAtMax.toFixed(1)}% fill; consistent ignition without compression).`);
+    diagnostics.push(`Good case fill (${fillAtMax.toFixed(1)}% loading density without compression).`);
   } else if (fillAtMax > 100.0 && fillAtMax <= 105.0) {
-    diagnostics.push(`Light powder compression required at maximum load (${fillAtMax.toFixed(1)}% fill; safe for quality brass).`);
+    diagnostics.push(`Light compression at maximum load (${fillAtMax.toFixed(1)}% fill).`);
     verdict = 'acceptable';
     verdictLabel = 'Acceptable (Mild Compression)';
   } else if (fillAtMax > 105.0) {
-    diagnostics.push(`Heavy powder compression (${fillAtMax.toFixed(1)}% fill; powder may be too bulky or slow for this bullet weight).`);
+    diagnostics.push(`Heavy compression (${fillAtMax.toFixed(1)}% fill; powder may be too bulky or slow).`);
     verdict = 'suboptimal_compression';
     verdictLabel = 'Sub-Optimal (Heavy Compression)';
   } else if (fillAtMax < 75.0) {
-    diagnostics.push(`Low loading density (${fillAtMax.toFixed(1)}% fill; risk of erratic ignition or secondary explosion effect).`);
+    diagnostics.push(`Low loading density (${fillAtMax.toFixed(1)}% fill; risk of position-sensitive ignition).`);
     verdict = 'suboptimal_underfill';
     verdictLabel = 'Sub-Optimal (Low Case Fill)';
   }
 
   if (sweetSpotLoad) {
-    diagnostics.push(`Acoustic OBT harmonic sweet spot identified at ${sweetSpotLoad.chargeGrains} gr (${sweetSpotLoad.result.muzzle_velocity_fps} fps).`);
+    diagnostics.push(
+      `OBT harmonic node in working range at ${sweetSpotLoad.chargeGrains} gr (${sweetSpotLoad.result.muzzle_velocity_fps} fps).`
+    );
   }
 
   const suitability: PropellantSuitability = {

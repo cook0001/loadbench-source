@@ -97,7 +97,7 @@ export const ChargeLadderModal: React.FC<ChargeLadderModalProps> = ({
                     onClick={() => onSelectCharge(s.charge_grains)}
                     style={{
                       borderBottom: '1px solid var(--border-color)',
-                      backgroundColor: isCurrent ? 'rgba(6, 182, 212, 0.12)' : 'transparent',
+                      backgroundColor: isCurrent ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
                       cursor: 'pointer',
                       transition: 'background-color 0.1s',
                     }}

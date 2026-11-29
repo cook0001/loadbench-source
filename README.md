@@ -1,54 +1,62 @@
-# LoadBench Studio
+# LoadBench
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)
-![Build](https://img.shields.io/badge/QC-passing-brightgreen.svg)
-![Security](https://img.shields.io/badge/security-monitored-success.svg)
-[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+LoadBench is a desktop interior ballistics simulator and reloading calculation workbench built with React, TypeScript, and Tauri v2. It models chamber gas pressure, projectile bore acceleration, burn progression, barrel transit time, recoil, gyroscopic stability, and downrange trajectories locally on your machine.
 
-LoadBench Studio is an industrial-grade desktop interior ballistics simulation suite designed to simulate, analyze, and optimize cartridge loads. It models the thermodynamic combustion process of propellants, peak chamber pressures, muzzle velocities, and barrel harmonics with laboratory precision.
+## Capabilities
+
+- 4th-order Runge-Kutta (RK4) interior ballistics solver using the Noble-Abel equation of state, Vieille combustion law with propellant grain form functions, and Lagrange gas inertia scaling.
+- Built-in reference catalogs covering 385 cartridges (SAAMI, CIP, and Wildcats), 181 smokeless propellants, 1,120 projectiles across 27 manufacturers, and 109 centerfire primers across 15 manufacturers.
+- Exterior ballistics calculator integrating BRL G1 and G7 Mach-vs-Cd drag tables with iterative zero-angle convergence and atmospheric density scaling.
+- Load development tools: Safe Working Range and Charge Solver, Chris Long Optimal Barrel Time (OBT) harmonic nodes, incremental charge ladders, propellant ranking, chronograph Ba truing, barrel cut-down velocity stepping, thermal stability drift, CBTO/jump geometry, VMD powder measure sizing, free recoil dynamics, batch cost analysis, printable monochrome range cards, and QR ammo box labels.
+- File interchange for `.loadbench` / `.ldb` recipes, Wildcat Studio `.wildcat` / `.wcs` / `.qdf` cartridge definitions, and quote-aware `.vol` / `.pro` / `.bul` CSV files.
 
 ## Architecture
 
-- **Frontend Ballistics Workbench**: React 19, TypeScript, Vite, Vanilla/Tailwind CSS, Lucide Icons, High-DPI Canvas 2D dual-curve telemetry engine.
-- **Backend Native Core**: Rust (Tauri 2), 4th-Order Runge-Kutta (RK4) numerical ODE solver, Noble-Abel equation of state, Vieille's combustion law, propellant grain form factor synthesizer.
-- **Wildcat Studio Interchange**: Native import of `.qdf` (Wildcat Studio Data File) and universal `.vol` records exported from Wildcat Studio (`Quick_Design`).
-- **Safety & Calibration**: SAAMI/CIP pressure threshold checks, charge ladder generator, multi-propellant comparison matrix, and chronograph velocity truing inversion.
+- Frontend & physics core: React 19, TypeScript, Vite 8, CSS, Lucide icons, and double-precision IEEE-754 ballistics solvers in `src/utils/`.
+- Desktop runtime: Rust and Tauri v2 (`src-tauri/`) providing native windowing, macOS/Windows/Linux file associations, least-privilege ACL capabilities, strict CSP, and optional non-forced updates from GitHub Releases.
 
-## Setup & Development
+## Development
+
+Prerequisites: Node.js 22+ and Rust stable toolchain.
 
 ```bash
 # Install frontend dependencies
-npm install
+npm ci
 
-# Run local development with HMR
-npm run dev
+# Run unit tests
+npm test
 
-# Run Tauri desktop app in development
+# Typecheck and build production bundle
+npm run typecheck
+npm run build
+
+# Run local desktop app in development
 npm run tauri dev
 
-# Typecheck and bundle production build
-npx tsc --noEmit
-npm run build
+# Run full local verification suite (TS, Vitest, Vite, Rust fmt/clippy/test)
+npm run verify
 ```
 
----
+## Release Signing
 
-## Precision Firearms Ecosystem
+GitHub Actions (`.github/workflows/release.yml`) signs macOS builds with Apple Developer ID code signing (plus optional notarization), signs Linux packages and `SHA256SUMS.txt` with GPG, and signs Tauri auto-updater payloads with Minisign. Configure the following repository secrets before tagging a release:
 
-LoadBench Studio is engineered as part of the unified precision ballistics and firearms management ecosystem:
+- macOS code signing: `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` (or `CSC_LINK` and `CSC_KEY_PASSWORD`), plus optional `APPLE_SIGNING_IDENTITY`.
+- macOS notarization (optional): either App Store Connect API credentials (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8`) or Apple ID credentials (`APPLE_ID`, `APPLE_PASSWORD` or `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`).
+- Linux GPG signing: `GPG_PRIVATE_KEY` (or `LAUNCHPAD_GPG_KEY`), plus optional `GPG_PASSPHRASE` (or `LAUNCHPAD_GPG_PASSPHRASE`) and `GPG_KEY_ID`.
+- Tauri updater signing: `TAURI_SIGNING_PRIVATE_KEY` and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
-- **[ArmsTrader (armstrader.store)](https://armstrader.store)** — Free web tools and digital utilities suite for firearm owners (Firearm Bill of Sale Generator, Nationwide FFL Finder, Shooting Range Locator, and 50-State Gun Laws Directory). *Note: ArmsTrader is NOT a marketplace, broker, or dealer.*
-- **[ArmoryVault](https://github.com/cook0001/armoryvault)** — High-performance desktop firearm inventory, ATF compliance & vault logistics suite.
-- **[ArmoryVault Companion](https://github.com/cook0001/armoryvault-companion)** — Offline mobile firearm barcode scanner and encrypted LAN sync for Android.
-- **[Wildcat Studio](https://github.com/cook0001/wildcat-studio)** — High-performance cartridge CAD, chamber reamer modeling & internal cutaway telemetry suite.
-- **[RangeStudio](https://github.com/cook0001/rangestudio)** — Precision exterior ballistics, 4th-order Runge-Kutta trajectory engine & optical reticle simulator.
+See [SECURITY.md](SECURITY.md) for artifact verification commands.
 
----
+## Related Projects
+
+- [LoadBench Releases & Issue Tracker](https://github.com/cook0001/loadbench-source)
+- [Wildcat Studio](https://github.com/cook0001/wildcat-studio) — 2D cartridge geometry, reamer modeling, and case capacity calculation.
+
+## Safety Notice
+
+All pressure, velocity, and trajectory values are mathematical approximations. Always consult published reloading manuals from component manufacturers, start at least 10% below maximum charges, and read [docs/DISCLAIMER.md](docs/DISCLAIMER.md) before assembling ammunition.
 
 ## License
 
-LoadBench Studio is released under the [BSD 3-Clause License](LICENSE).
-
----
-
-*Copyright © 2026 Daniel Cook (cook0001).*
+LoadBench is open-source software licensed under the [BSD 3-Clause License](LICENSE).

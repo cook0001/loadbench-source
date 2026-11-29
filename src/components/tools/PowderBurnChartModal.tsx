@@ -195,7 +195,7 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
                       onClick={() => setSelectedPropellantId(p.id)}
                       style={{
                         backgroundColor: isSelected 
-                          ? 'rgba(6, 182, 212, 0.12)' 
+                          ? 'rgba(59, 130, 246, 0.12)' 
                           : isCurrentActive 
                             ? 'rgba(34, 197, 94, 0.08)' 
                             : 'transparent',
@@ -237,7 +237,7 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
                           fontSize: '9px',
                           padding: '2px 6px',
                           borderRadius: '3px',
-                          backgroundColor: category.includes('Pistol') ? 'rgba(245, 158, 11, 0.12)' : category.includes('Fast Rifle') ? 'rgba(6, 182, 212, 0.12)' : category.includes('Medium') ? 'rgba(59, 130, 246, 0.12)' : 'rgba(168, 85, 247, 0.12)',
+                          backgroundColor: category.includes('Pistol') ? 'rgba(245, 158, 11, 0.12)' : category.includes('Fast Rifle') ? 'rgba(59, 130, 246, 0.12)' : category.includes('Medium') ? 'rgba(59, 130, 246, 0.12)' : 'rgba(168, 85, 247, 0.12)',
                           color: category.includes('Pistol') ? 'var(--accent-gold)' : category.includes('Fast Rifle') ? 'var(--accent-cyan)' : category.includes('Medium') ? '#60a5fa' : '#c084fc',
                           border: '1px solid rgba(255, 255, 255, 0.08)',
                         }}>
@@ -324,7 +324,7 @@ export const PowderBurnChartModal: React.FC<PowderBurnChartModalProps> = ({
                         padding: '6px 8px',
                         borderRadius: '4px',
                         border: `1px solid ${isCurrent ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
-                        backgroundColor: isCurrent ? 'rgba(6, 182, 212, 0.1)' : 'var(--bg-secondary)',
+                        backgroundColor: isCurrent ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-secondary)',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',

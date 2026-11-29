@@ -206,7 +206,7 @@ export const CartridgeSelectorModal: React.FC<CartridgeSelectorModalProps> = ({
                 fontSize: '10px',
                 fontWeight: 600,
                 border: caliberRange === chip.key ? '1px solid var(--accent-cyan)' : '1px solid var(--border-color)',
-                backgroundColor: caliberRange === chip.key ? 'rgba(0, 210, 255, 0.15)' : 'transparent',
+                backgroundColor: caliberRange === chip.key ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
                 color: caliberRange === chip.key ? 'var(--accent-cyan)' : 'var(--text-secondary)',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',

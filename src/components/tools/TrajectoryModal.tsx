@@ -11,6 +11,8 @@ interface TrajectoryModalProps {
   bcG7?: number;
   projectileName: string;
   cartridgeName: string;
+  ambientTempF?: number;
+  ambientPressureInHg?: number;
   isMetric: boolean;
 }
 
@@ -23,6 +25,8 @@ export const TrajectoryModal: React.FC<TrajectoryModalProps> = ({
   bcG7 = 0.250,
   projectileName,
   cartridgeName,
+  ambientTempF = 59,
+  ambientPressureInHg = 29.92,
   isMetric,
 }) => {
   const [zeroRangeYards, setZeroRangeYards] = useState<number>(100);
@@ -45,8 +49,10 @@ export const TrajectoryModal: React.FC<TrajectoryModalProps> = ({
       stepYards: 100,
       vitalZoneDiameterInches: vitalZoneInches,
       windSpeedMph: windMph,
+      ambientTempF,
+      ambientPressureInHg,
     });
-  }, [muzzleVelocityFps, activeBc, dragModel, bulletWeightGrains, sightHeightInches, zeroRangeYards, vitalZoneInches, windMph]);
+  }, [muzzleVelocityFps, activeBc, dragModel, bulletWeightGrains, sightHeightInches, zeroRangeYards, vitalZoneInches, windMph, ambientTempF, ambientPressureInHg]);
 
   if (!isOpen) return null;
 
@@ -262,7 +268,7 @@ export const TrajectoryModal: React.FC<TrajectoryModalProps> = ({
                     <tr
                       key={step.rangeYards}
                       style={{
-                        backgroundColor: isZero ? 'rgba(6, 182, 212, 0.10)' : 'transparent',
+                        backgroundColor: isZero ? 'rgba(59, 130, 246, 0.10)' : 'transparent',
                         borderBottom: '1px solid var(--border-color)',
                       }}
                     >

@@ -1,19 +1,19 @@
 name: Bug Report
-description: Report an issue or unexpected calculation in LoadBench Studio
+description: Report a defect or calculation issue in LoadBench
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting an issue with **LoadBench Studio**!
+        Report a bug or unexpected calculation in **LoadBench**.
 
   - type: input
     id: app_version
     attributes:
       label: LoadBench Version
-      description: Found in the bottom status bar or Help dialog (e.g. v1.0.0).
-      placeholder: "e.g. v1.0.0"
+      description: Found in the bottom status bar or License dialog (e.g. v1.2.0).
+      placeholder: "e.g. v1.2.0"
     validations:
       required: true
 
@@ -21,11 +21,10 @@ body:
     id: os
     attributes:
       label: Operating System
-      description: What operating system are you using?
       options:
-        - "macOS (Apple Silicon - M1/M2/M3/M4)"
+        - "macOS (Apple Silicon)"
         - "macOS (Intel x64)"
-        - "Windows 10 / 11 (64-bit)"
+        - "Windows 10 / 11 (x64)"
         - "Linux (.AppImage / .deb)"
     validations:
       required: true
@@ -34,7 +33,7 @@ body:
     id: description
     attributes:
       label: Describe the Bug
-      description: Clear and concise description of what went wrong.
+      description: Clear, concise description of what went wrong.
     validations:
       required: true
 
@@ -42,12 +41,11 @@ body:
     id: reproduction
     attributes:
       label: Steps to Reproduce
-      description: How can we reproduce this issue?
       placeholder: |
         1. Select cartridge '6.5 Creedmoor'
-        2. Set propellant to 'H4350' at 41.5 gr
-        3. Click 'Run Simulation'
-        4. See discrepancy or unexpected error
+        2. Select projectile '140gr ELD Match' and propellant 'H4350' at 41.5 gr
+        3. Open Downrange Trajectory or observe chart telemetry
+        4. Note unexpected output or error
     validations:
       required: true
 
@@ -55,6 +53,6 @@ body:
     id: expected
     attributes:
       label: Expected Behavior
-      description: What did you expect to happen instead?
+      description: What you expected to happen instead.
     validations:
       required: true

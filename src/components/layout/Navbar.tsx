@@ -1,44 +1,47 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Gauge, 
-  FolderOpen, 
-  FileUp, 
-  FileDown, 
-  Tag, 
-  Database, 
-  RotateCcw, 
-  Sliders, 
-  Table, 
-  Activity, 
-  Crosshair, 
-  Search, 
-  Compass, 
-  Shield, 
+import {
+  Gauge,
+  FolderOpen,
+  FileUp,
+  FileDown,
+  Tag,
+  Database,
+  RotateCcw,
+  Sliders,
+  Table,
+  Activity,
+  Crosshair,
+  Search,
+  Compass,
+  Shield,
   Scale,
-  Ruler, 
-  Calculator, 
-  Thermometer, 
-  GitCompare, 
-  Sparkles, 
-  BookOpen, 
-  Share2, 
-  ChevronDown, 
-  Check, 
+  Ruler,
+  Calculator,
+  Thermometer,
+  GitCompare,
+  Sparkles,
+  BookOpen,
+  Share2,
+  ChevronDown,
+  Check,
   Layers,
   Zap,
   Printer,
   Flame,
-  Save
+  Save,
+  RefreshCw,
 } from 'lucide-react';
 import { CartridgeSpec } from '../../types/cartridge';
+import { EcosystemTab } from '../tools/EcosystemModal';
 
 interface NavbarProps {
-  cartridges?: CartridgeSpec[];
   selectedCartridge: CartridgeSpec;
-  onSelectCartridge?: (cartridge: CartridgeSpec) => void;
   isMetric: boolean;
   onToggleUnits: () => void;
-  // Modals
+  powderCount: number;
+  projectileCount: number;
+  primerCount: number;
+  cartridgeCount: number;
   onOpenCartridgeSelector: () => void;
   onOpenChargeSolver: () => void;
   onOpenLadder: () => void;
@@ -70,16 +73,22 @@ interface NavbarProps {
   onOpenSettings: () => void;
   onOpenUserManual: () => void;
   onOpenLegalDisclaimer: () => void;
-  onOpenEcosystem: () => void;
+  onOpenEcosystem: (tab?: EcosystemTab) => void;
+  onCheckUpdates: () => void;
   onResetToDefaults: () => void;
 }
 
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
+const MOD_KEY = isMac ? 'Cmd' : 'Ctrl';
+
 export const Navbar: React.FC<NavbarProps> = ({
-  cartridges: _cartridges,
   selectedCartridge,
-  onSelectCartridge: _onSelectCartridge,
   isMetric,
   onToggleUnits,
+  powderCount,
+  projectileCount,
+  primerCount,
+  cartridgeCount,
   onOpenCartridgeSelector,
   onOpenChargeSolver,
   onOpenLadder,
@@ -112,12 +121,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenUserManual,
   onOpenLegalDisclaimer,
   onOpenEcosystem,
+  onCheckUpdates,
   onResetToDefaults,
 }) => {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
 
-  // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
@@ -129,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   const toggleMenu = (menuName: string) => {
-    setOpenMenu(prev => (prev === menuName ? null : menuName));
+    setOpenMenu((prev) => (prev === menuName ? null : menuName));
   };
 
   const handleAction = (callback: () => void) => {
@@ -138,386 +147,348 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header
-      ref={navRef}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '6px 14px',
-        backgroundColor: 'var(--bg-tertiary)',
-        borderBottom: '1px solid var(--border-color)',
-        userSelect: 'none',
-        gap: '12px',
-        position: 'relative',
-        zIndex: 500,
-      }}
-    >
-      {/* Left: Brand & Dropdown Menus */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-        {/* Brand */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '6px' }}>
-          <Gauge size={20} color="var(--accent-cyan)" />
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: '13px', fontWeight: 800, letterSpacing: '0.5px' }}>
-              Load<span style={{ color: 'var(--accent-cyan)' }}>Bench</span>
-            </span>
-            <span style={{ fontSize: '8px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              Interior Ballistics
-            </span>
+    <header ref={navRef} className="app-navbar no-print">
+      <div className="nav-left">
+        <div className="nav-brand">
+          <Gauge size={18} className="accent-icon" />
+          <div className="nav-brand-text">
+            <span className="nav-brand-name">LoadBench</span>
+            <span className="nav-brand-sub">Interior Ballistics</span>
           </div>
         </div>
 
-        {/* 1. FILE MENU */}
-        <div style={{ position: 'relative' }}>
-          <button onClick={() => toggleMenu('file')} className={`nav-menu-btn ${openMenu === 'file' ? 'active' : ''}`}>
+        <div className="nav-menu-group">
+          <button
+            type="button"
+            onClick={() => toggleMenu('file')}
+            className={`nav-menu-btn ${openMenu === 'file' ? 'active' : ''}`}
+          >
             <span>File</span>
             <ChevronDown size={12} />
           </button>
           {openMenu === 'file' && (
             <div className="nav-dropdown-menu">
               <button
+                type="button"
                 onClick={() => handleAction(onOpenCartridgeSelector)}
-                className="nav-dropdown-item"
-                style={{ fontWeight: 600, color: 'var(--accent-cyan)' }}
+                className="nav-dropdown-item nav-item-emphasis"
               >
-                <FolderOpen size={14} color="var(--accent-cyan)" />
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <span>Open Cartridge...</span>
-                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Ctrl+O</span>
-                </div>
+                <FolderOpen size={14} className="accent-icon" />
+                <span className="nav-item-label">Open Cartridge ({cartridgeCount})...</span>
+                <span className="nav-shortcut">{MOD_KEY}+O</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onSaveLoadProject)} className="nav-dropdown-item">
-                <Save size={14} color="var(--accent-cyan)" />
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <span>Save Load Recipe (.loadbench)...</span>
-                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Ctrl+S</span>
-                </div>
+              <button type="button" onClick={() => handleAction(onSaveLoadProject)} className="nav-dropdown-item">
+                <Save size={14} className="accent-icon" />
+                <span className="nav-item-label">Save Load Recipe (.loadbench)...</span>
+                <span className="nav-shortcut">{MOD_KEY}+S</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenLoadProject)} className="nav-dropdown-item">
-                <FolderOpen size={14} color="var(--accent-cyan)" />
-                <span>Open Load Recipe (.loadbench)...</span>
-              </button>
-
-              <div className="nav-divider" />
-
-              <button onClick={() => handleAction(onOpenRangeCard)} className="nav-dropdown-item" style={{ color: 'var(--accent-green)' }}>
-                <Printer size={14} color="var(--accent-green)" />
-                <span>Print Benchrest Range Card...</span>
-              </button>
-
-              <button onClick={() => handleAction(onOpenAmmoCanLabel)} className="nav-dropdown-item">
-                <Tag size={14} color="var(--accent-cyan)" />
-                <span>Print Ammo Can &amp; Box Label (QR)...</span>
-              </button>
-
-              <button onClick={() => handleAction(onOpenExport)} className="nav-dropdown-item">
-                <FileDown size={14} color="var(--accent-cyan)" />
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <span>Export Ballistics Lab Report...</span>
-                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Ctrl+P</span>
-                </div>
-              </button>
-
-              <button onClick={() => handleAction(onOpenImport)} className="nav-dropdown-item">
-                <FileUp size={14} color="var(--accent-cyan)" />
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <span>Import Custom Data (.wildcat / .qdf)...</span>
-                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Ctrl+I</span>
-                </div>
-              </button>
-
-              <button onClick={() => handleAction(onOpenBackupRestore)} className="nav-dropdown-item">
-                <Database size={14} color="var(--accent-cyan)" />
-                <span>Backup &amp; Restore Databases...</span>
+              <button type="button" onClick={() => handleAction(onOpenLoadProject)} className="nav-dropdown-item">
+                <FolderOpen size={14} className="accent-icon" />
+                <span className="nav-item-label">Open Load Recipe...</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onResetToDefaults)} className="nav-dropdown-item" style={{ color: 'var(--accent-orange)' }}>
-                <RotateCcw size={14} color="var(--accent-orange)" />
-                <span>Reset Workstation to Defaults</span>
+              <button type="button" onClick={() => handleAction(onOpenRangeCard)} className="nav-dropdown-item">
+                <Printer size={14} className="accent-icon" />
+                <span className="nav-item-label">Print Benchrest Range Card...</span>
+              </button>
+
+              <button type="button" onClick={() => handleAction(onOpenAmmoCanLabel)} className="nav-dropdown-item">
+                <Tag size={14} className="accent-icon" />
+                <span className="nav-item-label">Print Ammo Can &amp; Box Label (QR)...</span>
+              </button>
+
+              <button type="button" onClick={() => handleAction(onOpenExport)} className="nav-dropdown-item">
+                <FileDown size={14} className="accent-icon" />
+                <span className="nav-item-label">Export Load Report...</span>
+                <span className="nav-shortcut">{MOD_KEY}+P</span>
+              </button>
+
+              <button type="button" onClick={() => handleAction(onOpenImport)} className="nav-dropdown-item">
+                <FileUp size={14} className="accent-icon" />
+                <span className="nav-item-label">Import Data (.wildcat / .vol / .qdf)...</span>
+                <span className="nav-shortcut">{MOD_KEY}+I</span>
+              </button>
+
+              <button type="button" onClick={() => handleAction(onOpenBackupRestore)} className="nav-dropdown-item">
+                <Database size={14} className="accent-icon" />
+                <span className="nav-item-label">Backup &amp; Restore Databases...</span>
+              </button>
+
+              <div className="nav-divider" />
+
+              <button
+                type="button"
+                onClick={() => handleAction(onResetToDefaults)}
+                className="nav-dropdown-item nav-item-caution"
+              >
+                <RotateCcw size={14} />
+                <span className="nav-item-label">Reset Load Parameters</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* 2. CALCULATORS & TOOLS MENU */}
-        <div style={{ position: 'relative' }}>
-          <button onClick={() => toggleMenu('tools')} className={`nav-menu-btn ${openMenu === 'tools' ? 'active' : ''}`}>
+        <div className="nav-menu-group">
+          <button
+            type="button"
+            onClick={() => toggleMenu('tools')}
+            className={`nav-menu-btn ${openMenu === 'tools' ? 'active' : ''}`}
+          >
             <span>Calculators</span>
             <ChevronDown size={12} />
           </button>
           {openMenu === 'tools' && (
             <div className="nav-dropdown-menu">
-              <button onClick={() => handleAction(onOpenChargeSolver)} className="nav-dropdown-item" style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>
-                <Zap size={14} color="var(--accent-cyan)" />
-                <span>Safe Working Range &amp; Charge Solver</span>
+              <button
+                type="button"
+                onClick={() => handleAction(onOpenChargeSolver)}
+                className="nav-dropdown-item nav-item-emphasis"
+              >
+                <Zap size={14} className="accent-icon" />
+                <span className="nav-item-label">Safe Working Range &amp; Charge Solver</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onOpenLadder)} className="nav-dropdown-item">
-                <Table size={14} color="var(--accent-cyan)" />
-                <span>Incremental Charge Ladder Table</span>
+              <button type="button" onClick={() => handleAction(onOpenLadder)} className="nav-dropdown-item">
+                <Table size={14} className="accent-icon" />
+                <span className="nav-item-label">Incremental Charge Ladder Table</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenBulletJump)} className="nav-dropdown-item">
-                <Crosshair size={14} color="var(--accent-cyan)" />
-                <span>CBTO &amp; Bullet Jump Geometry</span>
+              <button type="button" onClick={() => handleAction(onOpenBulletJump)} className="nav-dropdown-item">
+                <Crosshair size={14} className="accent-icon" />
+                <span className="nav-item-label">CBTO &amp; Bullet Jump Geometry</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenPowderMeasure)} className="nav-dropdown-item">
-                <Layers size={14} color="var(--accent-cyan)" />
-                <span>Powder Dispenser &amp; VMD Volumetric Measure</span>
+              <button type="button" onClick={() => handleAction(onOpenPowderMeasure)} className="nav-dropdown-item">
+                <Layers size={14} className="accent-icon" />
+                <span className="nav-item-label">Powder Dispenser &amp; VMD Measure</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenCartridgeCompare)} className="nav-dropdown-item">
-                <GitCompare size={14} color="var(--accent-cyan)" />
-                <span>Dual Load Side-by-Side Comparison</span>
+              <button type="button" onClick={() => handleAction(onOpenCartridgeCompare)} className="nav-dropdown-item">
+                <GitCompare size={14} className="accent-icon" />
+                <span className="nav-item-label">Dual Load Side-by-Side Comparison</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenOBT)} className="nav-dropdown-item">
-                <Activity size={14} color="var(--accent-cyan)" />
-                <span>Optimal Barrel Time (OBT) Shockwave Nodes</span>
+              <button type="button" onClick={() => handleAction(onOpenOBT)} className="nav-dropdown-item">
+                <Activity size={14} className="accent-icon" />
+                <span className="nav-item-label">Optimal Barrel Time (OBT) Nodes</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenThermalStability)} className="nav-dropdown-item">
-                <Thermometer size={14} color="var(--accent-cyan)" />
-                <span>Powder Thermal Stability &amp; Sensitivity Drift</span>
+              <button type="button" onClick={() => handleAction(onOpenThermalStability)} className="nav-dropdown-item">
+                <Thermometer size={14} className="accent-icon" />
+                <span className="nav-item-label">Powder Thermal Stability Drift</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenTruing)} className="nav-dropdown-item">
-                <Sparkles size={14} color="var(--accent-cyan)" />
-                <span>Chronograph Truing &amp; Ba Calibration Offset</span>
+              <button type="button" onClick={() => handleAction(onOpenTruing)} className="nav-dropdown-item">
+                <Sparkles size={14} className="accent-icon" />
+                <span className="nav-item-label">Chronograph Truing &amp; Ba Calibration</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenTrajectory)} className="nav-dropdown-item">
-                <Compass size={14} color="var(--accent-cyan)" />
-                <span>Downrange Exterior Trajectory Table (Point-Mass)</span>
+              <button type="button" onClick={() => handleAction(onOpenTrajectory)} className="nav-dropdown-item">
+                <Compass size={14} className="accent-icon" />
+                <span className="nav-item-label">Downrange Exterior Trajectory (G1 / G7)</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenRecoil)} className="nav-dropdown-item">
-                <Shield size={14} color="var(--accent-cyan)" />
-                <span>Free Recoil Energy &amp; Momentum Impulse</span>
+              <button type="button" onClick={() => handleAction(onOpenRecoil)} className="nav-dropdown-item">
+                <Shield size={14} className="accent-icon" />
+                <span className="nav-item-label">Free Recoil Energy &amp; Impulse</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenBarrelStepper)} className="nav-dropdown-item">
-                <Ruler size={14} color="var(--accent-cyan)" />
-                <span>Barrel Cut-Down &amp; Velocity Stepper</span>
+              <button type="button" onClick={() => handleAction(onOpenBarrelStepper)} className="nav-dropdown-item">
+                <Ruler size={14} className="accent-icon" />
+                <span className="nav-item-label">Barrel Cut-Down Velocity Stepper</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenCaseWaterModal)} className="nav-dropdown-item">
-                <Layers size={14} color="var(--accent-cyan)" />
-                <span>Case Water Volume (H₂O) Scale Calibration</span>
+              <button type="button" onClick={() => handleAction(onOpenCaseWaterModal)} className="nav-dropdown-item">
+                <Layers size={14} className="accent-icon" />
+                <span className="nav-item-label">Case Water Volume (H2O) Calibration</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onOpenBatchCost)} className="nav-dropdown-item" style={{ color: 'var(--accent-green)' }}>
-                <Calculator size={14} color="var(--accent-green)" />
-                <span>Batch Production Cost &amp; Handload Savings</span>
+              <button type="button" onClick={() => handleAction(onOpenBatchCost)} className="nav-dropdown-item">
+                <Calculator size={14} className="accent-icon" />
+                <span className="nav-item-label">Batch Cost &amp; Handload Savings</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* 3. DATABASES MENU */}
-        <div style={{ position: 'relative' }}>
-          <button onClick={() => toggleMenu('databases')} className={`nav-menu-btn ${openMenu === 'databases' ? 'active' : ''}`}>
+        <div className="nav-menu-group">
+          <button
+            type="button"
+            onClick={() => toggleMenu('databases')}
+            className={`nav-menu-btn ${openMenu === 'databases' ? 'active' : ''}`}
+          >
             <span>Databases</span>
             <ChevronDown size={12} />
           </button>
           {openMenu === 'databases' && (
             <div className="nav-dropdown-menu">
-              <button onClick={() => handleAction(onOpenPowderDB)} className="nav-dropdown-item">
-                <Database size={14} color="var(--accent-cyan)" />
-                <span>Propellant Chemical Database (181 Powders)</span>
+              <button type="button" onClick={() => handleAction(onOpenPowderDB)} className="nav-dropdown-item">
+                <Database size={14} className="accent-icon" />
+                <span className="nav-item-label">Propellant Database ({powderCount})</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenBurnChart)} className="nav-dropdown-item">
-                <Flame size={14} color="var(--accent-orange)" />
-                <span>Relative Powder Burn Rate Ranking Spectrum</span>
+              <button type="button" onClick={() => handleAction(onOpenBurnChart)} className="nav-dropdown-item">
+                <Flame size={14} className="accent-icon" />
+                <span className="nav-item-label">Relative Powder Burn Rate Chart</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenProjectileDB)} className="nav-dropdown-item">
-                <Crosshair size={14} color="var(--accent-cyan)" />
-                <span>Factory Projectile Catalog (1,120+ Bullets)</span>
+              <button type="button" onClick={() => handleAction(onOpenProjectileDB)} className="nav-dropdown-item">
+                <Crosshair size={14} className="accent-icon" />
+                <span className="nav-item-label">Projectile Catalog ({projectileCount.toLocaleString()})</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenPrimerDB)} className="nav-dropdown-item">
-                <Zap size={14} color="var(--accent-cyan)" />
-                <span>Primer Ignition Dynamics Database (109 Primers)</span>
+              <button type="button" onClick={() => handleAction(onOpenPrimerDB)} className="nav-dropdown-item">
+                <Zap size={14} className="accent-icon" />
+                <span className="nav-item-label">Primer Ignition Database ({primerCount})</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenCompare)} className="nav-dropdown-item">
-                <Search size={14} color="var(--accent-cyan)" />
-                <span>Propellant Performance Ranking Matrix</span>
+              <button type="button" onClick={() => handleAction(onOpenCompare)} className="nav-dropdown-item">
+                <Search size={14} className="accent-icon" />
+                <span className="nav-item-label">Propellant Performance Ranking</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenManufacturerMatch)} className="nav-dropdown-item">
-                <Sparkles size={14} color="var(--accent-cyan)" />
-                <span>Published Manufacturer Load Data Matcher</span>
+              <button type="button" onClick={() => handleAction(onOpenManufacturerMatch)} className="nav-dropdown-item">
+                <Sparkles size={14} className="accent-icon" />
+                <span className="nav-item-label">Manufacturer Reference Load Matcher</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onOpenWildcatModal)} className="nav-dropdown-item" style={{ color: 'var(--accent-gold)' }}>
-                <Layers size={14} color="var(--accent-gold)" />
-                <span>Custom Cartridge &amp; Wildcat Designer</span>
+              <button type="button" onClick={() => handleAction(onOpenWildcatModal)} className="nav-dropdown-item">
+                <Layers size={14} className="accent-icon" />
+                <span className="nav-item-label">Custom Cartridge &amp; Wildcat Designer</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* 4. ECOSYSTEM MENU */}
-        <div style={{ position: 'relative' }}>
-          <button onClick={() => toggleMenu('ecosystem')} className={`nav-menu-btn ${openMenu === 'ecosystem' ? 'active' : ''}`}>
-            <span>Ecosystem</span>
+        <div className="nav-menu-group">
+          <button
+            type="button"
+            onClick={() => toggleMenu('interchange')}
+            className={`nav-menu-btn ${openMenu === 'interchange' ? 'active' : ''}`}
+          >
+            <span>Interchange</span>
             <ChevronDown size={12} />
           </button>
-          {openMenu === 'ecosystem' && (
+          {openMenu === 'interchange' && (
             <div className="nav-dropdown-menu">
-              <button onClick={() => handleAction(onOpenEcosystem)} className="nav-dropdown-item" style={{ fontWeight: 600 }}>
-                <Share2 size={14} color="var(--accent-cyan)" />
-                <span>ArmoryVault &amp; Wildcat Studio Hub...</span>
+              <button
+                type="button"
+                onClick={() => handleAction(() => onOpenEcosystem('handload'))}
+                className="nav-dropdown-item"
+              >
+                <Check size={14} className="accent-icon" />
+                <span className="nav-item-label">Export Handload Card (JSON / CSV)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAction(() => onOpenEcosystem('wildcat'))}
+                className="nav-dropdown-item"
+              >
+                <Layers size={14} className="accent-icon" />
+                <span className="nav-item-label">Export Wildcat Studio (.wildcat / .vol)</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onOpenEcosystem)} className="nav-dropdown-item">
-                <Check size={14} color="var(--accent-green)" />
-                <span>Export Handload Card (.avr / .json)</span>
-              </button>
-
-              <button onClick={() => handleAction(onOpenEcosystem)} className="nav-dropdown-item">
-                <Layers size={14} color="var(--accent-gold)" />
-                <span>Export Wildcat Studio (.wildcat.json)</span>
-              </button>
-
-              <button onClick={() => handleAction(onOpenEcosystem)} className="nav-dropdown-item">
-                <Share2 size={14} color="var(--accent-cyan)" />
-                <span>armstrader.store Community Sync</span>
+              <button
+                type="button"
+                onClick={() => handleAction(() => onOpenEcosystem('github'))}
+                className="nav-dropdown-item"
+              >
+                <Share2 size={14} className="accent-icon" />
+                <span className="nav-item-label">GitHub Repository &amp; Releases</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* 5. HELP & SETTINGS MENU */}
-        <div style={{ position: 'relative' }}>
-          <button onClick={() => toggleMenu('settings')} className={`nav-menu-btn ${openMenu === 'settings' ? 'active' : ''}`}>
+        <div className="nav-menu-group">
+          <button
+            type="button"
+            onClick={() => toggleMenu('settings')}
+            className={`nav-menu-btn ${openMenu === 'settings' ? 'active' : ''}`}
+          >
             <span>Help &amp; Settings</span>
             <ChevronDown size={12} />
           </button>
           {openMenu === 'settings' && (
             <div className="nav-dropdown-menu">
-              <button onClick={() => handleAction(onOpenSettings)} className="nav-dropdown-item">
-                <Sliders size={14} color="var(--accent-cyan)" />
-                <span>Settings &amp; Preferences...</span>
+              <button type="button" onClick={() => handleAction(onOpenSettings)} className="nav-dropdown-item">
+                <Sliders size={14} className="accent-icon" />
+                <span className="nav-item-label">Settings &amp; Preferences...</span>
+              </button>
+
+              <button type="button" onClick={() => handleAction(onCheckUpdates)} className="nav-dropdown-item">
+                <RefreshCw size={14} className="accent-icon" />
+                <span className="nav-item-label">Check for Updates...</span>
               </button>
 
               <div className="nav-divider" />
 
-              <button onClick={() => handleAction(onOpenUserManual)} className="nav-dropdown-item">
-                <BookOpen size={14} color="var(--accent-cyan)" />
-                <span>Comprehensive User Manual</span>
+              <button type="button" onClick={() => handleAction(onOpenUserManual)} className="nav-dropdown-item">
+                <BookOpen size={14} className="accent-icon" />
+                <span className="nav-item-label">User Manual</span>
               </button>
 
-              <button onClick={() => handleAction(onOpenLegalDisclaimer)} className="nav-dropdown-item">
-                <Scale size={14} color="var(--accent-cyan)" />
-                <span>Software License &amp; Legal Terms...</span>
+              <button type="button" onClick={() => handleAction(onOpenLegalDisclaimer)} className="nav-dropdown-item">
+                <Scale size={14} className="accent-icon" />
+                <span className="nav-item-label">License &amp; Safety Advisory...</span>
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Center/Right: Active Cartridge Button & Fast Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        {/* Active Cartridge Action Button -> Opens CartridgeSelectorModal */}
+      <div className="nav-right">
         <button
+          type="button"
           onClick={onOpenCartridgeSelector}
-          title="Click to search and change active cartridge (385+ cartridges)"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: 'var(--bg-secondary)',
-            border: '1px solid var(--border-color)',
-            borderRadius: '4px',
-            padding: '4px 10px',
-            color: 'var(--text-primary)',
-            fontSize: '12px',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          title={`Search and select active cartridge (${cartridgeCount} available)`}
+          className="nav-cartridge-btn"
         >
-          <FolderOpen size={13} color="var(--accent-cyan)" />
+          <FolderOpen size={13} className="accent-icon" />
           <span>{selectedCartridge.name}</span>
-          <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>({selectedCartridge.standard})</span>
-          <ChevronDown size={12} color="var(--text-muted)" />
+          <span className="nav-std-tag">({selectedCartridge.standard})</span>
+          <ChevronDown size={12} className="muted-icon" />
         </button>
 
-        {/* Quick Label Print Button */}
         <button
+          type="button"
           onClick={onOpenAmmoCanLabel}
-          title="Generate & Print Ammo Can Batch Label with Scannable QR Code"
-          style={{
-            backgroundColor: 'transparent',
-            border: '1px solid var(--border-color)',
-            borderRadius: '4px',
-            padding: '4px 9px',
-            color: 'var(--text-secondary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            fontSize: '11px',
-            fontWeight: 500,
-          }}
+          title="Print ammo can or cartridge box label with QR code"
+          className="nav-tool-btn"
         >
-          <Tag size={13} color="var(--accent-cyan)" />
-          <span>Ammo Can Label (QR)</span>
+          <Tag size={13} className="accent-icon" />
+          <span>Label (QR)</span>
         </button>
 
-        {/* Units Toggle */}
         <button
+          type="button"
           onClick={onToggleUnits}
-          title="Toggle Measurement Units (US Imperial: in, gr, psi, fps | Metric: mm, g, bar, m/s)"
-          style={{
-            backgroundColor: 'transparent',
-            border: '1px solid var(--border-color)',
-            borderRadius: '4px',
-            padding: '4px 8px',
-            color: isMetric ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-            fontWeight: 600,
-            fontSize: '11px',
-            cursor: 'pointer',
-          }}
+          title="Toggle US Imperial / Metric units"
+          className={`nav-tool-btn ${isMetric ? 'active' : ''}`}
         >
-          {isMetric ? 'METRIC' : 'US IMPERIAL'}
+          {isMetric ? 'METRIC' : 'IMPERIAL'}
         </button>
 
-        {/* Settings Shortcut Button */}
         <button
+          type="button"
           onClick={onOpenSettings}
-          title="LoadBench System Configuration & Settings"
-          style={{
-            backgroundColor: 'transparent',
-            border: '1px solid var(--border-color)',
-            borderRadius: '4px',
-            padding: '4px 8px',
-            color: 'var(--text-secondary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            fontSize: '11px',
-          }}
+          title="LoadBench Settings"
+          className="nav-tool-btn"
         >
           <Sliders size={13} />
           <span>Settings</span>

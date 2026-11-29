@@ -1,30 +1,48 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, Suspense, lazy } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import './App.css';
 
-// Types
 import { CartridgeSpec } from './types/cartridge';
 import { ProjectileSpec } from './types/projectile';
 import { PropellantSpec } from './types/propellant';
 import { PrimerSpec, PrimerPocketSize } from './types/primer';
+import {
+  LoadBenchSettings,
+  normalizeSettings,
+  toSolverOptions,
+} from './types/settings';
+import type { EcosystemTab } from './components/tools/EcosystemModal';
 
-// Preloaded Databases
 import initialCartridges from './data/cartridges.json';
 import initialPropellants from './data/propellants.json';
 import initialProjectiles from './data/projectiles.json';
 import initialPrimers from './data/primers.json';
 
-// Ballistics, Harmonics & Tool Engines
-import { 
-  simulateInteriorBallistics, 
-  generateChargeLadder, 
+import {
+  simulateInteriorBallistics,
+  generateChargeLadder,
   rankPropellantsForLoad,
-  calibrateBaForChronograph 
+  calibrateBaForChronograph,
+  isMonolithicProjectile,
 } from './utils/ballisticsEngine';
+import { solveChargeForPressure, solveChargeForFillRatio } from './utils/chargeSolverEngine';
 import { calculateOBTNodes } from './utils/obtEngine';
 import { calculateRecoilDynamics } from './utils/recoilEngine';
 import { calculateGyroscopicStability } from './utils/stabilityEngine';
+import { playOverpressureAlertTone } from './utils/soundAlerts';
+import { checkForAppUpdate } from './utils/updater';
+import {
+  parseLoadBenchRecipeJSON,
+  hydrateLoadBenchRecipe,
+  parseWildcatSpecJSON,
+  parseUniversalQDF,
+  parseLegacyVolRecord,
+  parseLegacyProRecord,
+  parseLegacyBulRecord,
+  ParsedLoadBenchRecipe,
+} from './utils/fileParsers';
 
-// Components
 import { Navbar } from './components/layout/Navbar';
 import { StatusBar } from './components/layout/StatusBar';
 import { CartridgeDeck } from './components/decks/CartridgeDeck';
@@ -33,46 +51,156 @@ import { PropellantDeck } from './components/decks/PropellantDeck';
 import { DiagnosticsDeck } from './components/decks/DiagnosticsDeck';
 import { BallisticsChart } from './components/charts/BallisticsChart';
 
-// Modals & Tools
-import { SafeChargeSolverModal } from './components/tools/SafeChargeSolverModal';
-import { ChargeLadderModal } from './components/tools/ChargeLadderModal';
-import { PowderCompareModal } from './components/tools/PowderCompareModal';
-import { OBTModal } from './components/tools/OBTModal';
-import { ChronoTruingModal } from './components/tools/ChronoTruingModal';
-import { PowderDatabaseModal } from './components/tools/PowderDatabaseModal';
-import { ProjectileDatabaseModal } from './components/tools/ProjectileDatabaseModal';
-import { ManufacturerMatchModal } from './components/tools/ManufacturerMatchModal';
-import { RecoilModal } from './components/tools/RecoilModal';
-import { TrajectoryModal } from './components/tools/TrajectoryModal';
-import { BarrelLengthModal } from './components/tools/BarrelLengthModal';
-import { CaseWaterWeightModal } from './components/tools/CaseWaterWeightModal';
-import { CustomWildcatModal } from './components/tools/CustomWildcatModal';
-import { ImportModal } from './components/modals/ImportModal';
-import { ExportReportModal } from './components/modals/ExportReportModal';
-import { CartridgeSelectorModal } from './components/modals/CartridgeSelectorModal';
-import { SaveLoadProjectModal } from './components/modals/SaveLoadProjectModal';
-import { parseLoadBenchRecipeJSON, parseWildcatSpecJSON, ParsedLoadBenchRecipe } from './utils/fileParsers';
-import { AmmoCanLabelModal } from './components/tools/AmmoCanLabelModal';
-import { BatchCostModal } from './components/tools/BatchCostModal';
-import { CartridgeCompareModal } from './components/tools/CartridgeCompareModal';
-import { ThermalStabilityModal } from './components/tools/ThermalStabilityModal';
-import { BackupRestoreModal } from './components/tools/BackupRestoreModal';
-import { SettingsModal, DEFAULT_SETTINGS, LoadBenchSettings } from './components/tools/SettingsModal';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { UserManualModal } from './components/tools/UserManualModal';
-import { LicenseModal } from './components/modals/LicenseModal';
-import { EcosystemModal } from './components/tools/EcosystemModal';
-import { PrimerDatabaseModal } from './components/tools/PrimerDatabaseModal';
-import { PowderBurnChartModal } from './components/tools/PowderBurnChartModal';
-import { BulletJumpModal } from './components/tools/BulletJumpModal';
-import { RangeCardModal } from './components/tools/RangeCardModal';
-import { PowderMeasureModal } from './components/tools/PowderMeasureModal';
+// Lazy-loaded modals: never mounted or executed while closed
+const SafeChargeSolverModal = lazy(() =>
+  import('./components/tools/SafeChargeSolverModal').then((m) => ({ default: m.SafeChargeSolverModal }))
+);
+const ChargeLadderModal = lazy(() =>
+  import('./components/tools/ChargeLadderModal').then((m) => ({ default: m.ChargeLadderModal }))
+);
+const PowderCompareModal = lazy(() =>
+  import('./components/tools/PowderCompareModal').then((m) => ({ default: m.PowderCompareModal }))
+);
+const OBTModal = lazy(() => import('./components/tools/OBTModal').then((m) => ({ default: m.OBTModal })));
+const ChronoTruingModal = lazy(() =>
+  import('./components/tools/ChronoTruingModal').then((m) => ({ default: m.ChronoTruingModal }))
+);
+const PowderDatabaseModal = lazy(() =>
+  import('./components/tools/PowderDatabaseModal').then((m) => ({ default: m.PowderDatabaseModal }))
+);
+const ProjectileDatabaseModal = lazy(() =>
+  import('./components/tools/ProjectileDatabaseModal').then((m) => ({ default: m.ProjectileDatabaseModal }))
+);
+const ManufacturerMatchModal = lazy(() =>
+  import('./components/tools/ManufacturerMatchModal').then((m) => ({ default: m.ManufacturerMatchModal }))
+);
+const RecoilModal = lazy(() => import('./components/tools/RecoilModal').then((m) => ({ default: m.RecoilModal })));
+const TrajectoryModal = lazy(() =>
+  import('./components/tools/TrajectoryModal').then((m) => ({ default: m.TrajectoryModal }))
+);
+const BarrelLengthModal = lazy(() =>
+  import('./components/tools/BarrelLengthModal').then((m) => ({ default: m.BarrelLengthModal }))
+);
+const CaseWaterWeightModal = lazy(() =>
+  import('./components/tools/CaseWaterWeightModal').then((m) => ({ default: m.CaseWaterWeightModal }))
+);
+const CustomWildcatModal = lazy(() =>
+  import('./components/tools/CustomWildcatModal').then((m) => ({ default: m.CustomWildcatModal }))
+);
+const ImportModal = lazy(() => import('./components/modals/ImportModal').then((m) => ({ default: m.ImportModal })));
+const ExportReportModal = lazy(() =>
+  import('./components/modals/ExportReportModal').then((m) => ({ default: m.ExportReportModal }))
+);
+const CartridgeSelectorModal = lazy(() =>
+  import('./components/modals/CartridgeSelectorModal').then((m) => ({ default: m.CartridgeSelectorModal }))
+);
+const SaveLoadProjectModal = lazy(() =>
+  import('./components/modals/SaveLoadProjectModal').then((m) => ({ default: m.SaveLoadProjectModal }))
+);
+const AmmoCanLabelModal = lazy(() =>
+  import('./components/tools/AmmoCanLabelModal').then((m) => ({ default: m.AmmoCanLabelModal }))
+);
+const BatchCostModal = lazy(() =>
+  import('./components/tools/BatchCostModal').then((m) => ({ default: m.BatchCostModal }))
+);
+const CartridgeCompareModal = lazy(() =>
+  import('./components/tools/CartridgeCompareModal').then((m) => ({ default: m.CartridgeCompareModal }))
+);
+const ThermalStabilityModal = lazy(() =>
+  import('./components/tools/ThermalStabilityModal').then((m) => ({ default: m.ThermalStabilityModal }))
+);
+const BackupRestoreModal = lazy(() =>
+  import('./components/tools/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/tools/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const UserManualModal = lazy(() =>
+  import('./components/tools/UserManualModal').then((m) => ({ default: m.UserManualModal }))
+);
+const LicenseModal = lazy(() =>
+  import('./components/modals/LicenseModal').then((m) => ({ default: m.LicenseModal }))
+);
+const EcosystemModal = lazy(() =>
+  import('./components/tools/EcosystemModal').then((m) => ({ default: m.EcosystemModal }))
+);
+const PrimerDatabaseModal = lazy(() =>
+  import('./components/tools/PrimerDatabaseModal').then((m) => ({ default: m.PrimerDatabaseModal }))
+);
+const PowderBurnChartModal = lazy(() =>
+  import('./components/tools/PowderBurnChartModal').then((m) => ({ default: m.PowderBurnChartModal }))
+);
+const BulletJumpModal = lazy(() =>
+  import('./components/tools/BulletJumpModal').then((m) => ({ default: m.BulletJumpModal }))
+);
+const RangeCardModal = lazy(() =>
+  import('./components/tools/RangeCardModal').then((m) => ({ default: m.RangeCardModal }))
+);
+const PowderMeasureModal = lazy(() =>
+  import('./components/tools/PowderMeasureModal').then((m) => ({ default: m.PowderMeasureModal }))
+);
+
+type ModalId =
+  | 'chargeSolver'
+  | 'ladder'
+  | 'compare'
+  | 'powderDB'
+  | 'projectileDB'
+  | 'match'
+  | 'obt'
+  | 'truing'
+  | 'recoil'
+  | 'trajectory'
+  | 'barrelStepper'
+  | 'caseWater'
+  | 'wildcat'
+  | 'import'
+  | 'export'
+  | 'cartridgeSelector'
+  | 'ammoCanLabel'
+  | 'batchCost'
+  | 'cartridgeCompare'
+  | 'thermalStability'
+  | 'backupRestore'
+  | 'settings'
+  | 'userManual'
+  | 'license'
+  | 'ecosystem'
+  | 'primerDB'
+  | 'burnChart'
+  | 'bulletJump'
+  | 'rangeCard'
+  | 'powderMeasure'
+  | 'saveProject';
+
+const APP_VERSION = '1.2.0';
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
+function isHandgunCartridge(c: CartridgeSpec): boolean {
+  const cat = (c.category || '').toLowerCase();
+  return cat.includes('handgun') || cat.includes('pistol') || cat.includes('revolver') || c.case_length_in < 1.35;
+}
 
 export const App: React.FC = () => {
   const leftPanelRef = useRef<HTMLElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Persistent Custom Collections (localStorage)
+  const [settings, setSettings] = useState<LoadBenchSettings>(() => {
+    try {
+      const saved = localStorage.getItem('loadbench_settings');
+      const normalized = saved ? normalizeSettings(JSON.parse(saved)) : normalizeSettings({});
+      if (!normalized.authorName) {
+        normalized.authorName = localStorage.getItem('loadbench_author_name') || '';
+      }
+      if (!normalized.defaultTargetRifle) {
+        normalized.defaultTargetRifle = localStorage.getItem('loadbench_default_rifle') || '';
+      }
+      return normalized;
+    } catch {
+      return normalizeSettings({});
+    }
+  });
+
   const [customCartridges, setCustomCartridges] = useState<CartridgeSpec[]>(() => {
     try {
       const saved = localStorage.getItem('loadbench_custom_cartridges');
@@ -100,58 +228,61 @@ export const App: React.FC = () => {
     }
   });
 
-  // Aggregated Catalogs
-  const cartridges = useMemo<CartridgeSpec[]>(() => {
-    return [...customCartridges, ...(initialCartridges as CartridgeSpec[])];
-  }, [customCartridges]);
+  const cartridges = useMemo<CartridgeSpec[]>(
+    () => [...customCartridges, ...(initialCartridges as CartridgeSpec[])],
+    [customCartridges]
+  );
 
-  const propellants = useMemo<PropellantSpec[]>(() => {
-    return [...customPropellants, ...(initialPropellants as PropellantSpec[])];
-  }, [customPropellants]);
+  const propellants = useMemo<PropellantSpec[]>(
+    () => [...customPropellants, ...(initialPropellants as PropellantSpec[])],
+    [customPropellants]
+  );
 
-  const projectiles = useMemo<ProjectileSpec[]>(() => {
-    return [...customProjectiles, ...(initialProjectiles as ProjectileSpec[])];
-  }, [customProjectiles]);
+  const projectiles = useMemo<ProjectileSpec[]>(
+    () => [...customProjectiles, ...(initialProjectiles as ProjectileSpec[])],
+    [customProjectiles]
+  );
 
-  const [primers] = useState<PrimerSpec[]>(initialPrimers as PrimerSpec[]);
+  const primers = initialPrimers as PrimerSpec[];
 
-  // Default Selected Components (6.5 Creedmoor with 140 gr ELD-M and Hodgdon H4350)
-  const initialDefaultCartridge = useMemo(() => {
-    return (
-      (initialCartridges as CartridgeSpec[]).find(c => c.id === '65_creedmoor') ||
-      (initialCartridges as CartridgeSpec[])[0]
-    );
-  }, []);
+  const initialDefaultCartridge = useMemo(
+    () =>
+      (initialCartridges as CartridgeSpec[]).find((c) => c.id === '65_creedmoor') ||
+      (initialCartridges as CartridgeSpec[])[0],
+    []
+  );
 
-  const initialDefaultProjectile = useMemo(() => {
-    return (
-      (initialProjectiles as ProjectileSpec[]).find(p => p.id === 'hornady_65_eldm_140') ||
-      (initialProjectiles as ProjectileSpec[])[0]
-    );
-  }, []);
+  const initialDefaultProjectile = useMemo(
+    () =>
+      (initialProjectiles as ProjectileSpec[]).find((p) => p.id === 'hornady_65_eldm_140') ||
+      (initialProjectiles as ProjectileSpec[])[0],
+    []
+  );
 
-  const initialDefaultPropellant = useMemo(() => {
-    return (
-      (initialPropellants as PropellantSpec[]).find(p => p.id === 'hodgdon_h4350') ||
-      (initialPropellants[0] as PropellantSpec)
-    );
-  }, []);
+  const initialDefaultPropellant = useMemo(
+    () =>
+      (initialPropellants as PropellantSpec[]).find((p) => p.id === 'hodgdon_h4350') ||
+      (initialPropellants[0] as PropellantSpec),
+    []
+  );
 
   const [cartridge, setCartridge] = useState<CartridgeSpec>(initialDefaultCartridge);
   const [projectile, setProjectile] = useState<ProjectileSpec>(initialDefaultProjectile);
   const [propellant, setPropellant] = useState<PropellantSpec>(initialDefaultPropellant);
 
-  // Primer State
   const [selectedPrimerPocket, setSelectedPrimerPocket] = useState<PrimerPocketSize>(
     initialDefaultCartridge.default_primer_pocket || 'large_rifle'
   );
 
   const [selectedPrimer, setSelectedPrimer] = useState<PrimerSpec>(() => {
-    const def = (initialPrimers as PrimerSpec[]).find(p => p.id === initialDefaultCartridge.default_primer_id);
-    return def || (initialPrimers as PrimerSpec[]).find(p => p.pocket_size === (initialDefaultCartridge.default_primer_pocket || 'large_rifle')) || (initialPrimers[0] as PrimerSpec);
+    const def = primers.find((p) => p.id === initialDefaultCartridge.default_primer_id);
+    return (
+      def ||
+      primers.find((p) => p.pocket_size === (initialDefaultCartridge.default_primer_pocket || 'large_rifle')) ||
+      primers[0]
+    );
   });
 
-  // Load Parameters
   const [chargeGrains, setChargeGrains] = useState<number>(41.5);
   const [barrelLength, setBarrelLength] = useState<number>(initialDefaultCartridge.default_barrel_length_in);
   const [seatingDepth, setSeatingDepth] = useState<number>(initialDefaultProjectile.default_seating_depth_in);
@@ -159,85 +290,114 @@ export const App: React.FC = () => {
   const [powderTemperatureF, setPowderTemperatureF] = useState<number>(70);
   const [isTouchingLands, setIsTouchingLands] = useState<boolean>(false);
   const [baOffsetPct, setBaOffsetPct] = useState<number>(0);
-  const [isMetric, setIsMetric] = useState<boolean>(false);
 
-  // Ensure left panel is never horizontally offset
+  const [activeModal, setActiveModal] = useState<ModalId | null>(null);
+  const [ecosystemTab, setEcosystemTab] = useState<EcosystemTab>('handload');
+  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
+  const [availableUpdate, setAvailableUpdate] = useState<{
+    version: string;
+    installing: boolean;
+    install: () => Promise<void>;
+  } | null>(null);
+
+  const solverOptions = useMemo(() => toSolverOptions(settings), [settings]);
+  const isMetric = settings.isMetric;
+
+  const showNotice = (text: string, tone: 'info' | 'error' = 'info') => {
+    setNotice({ text, tone });
+  };
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   useEffect(() => {
     if (leftPanelRef.current) {
       leftPanelRef.current.scrollLeft = 0;
     }
   }, []);
 
-  // Modal Visibility States
-  const [isChargeSolverOpen, setIsChargeSolverOpen] = useState<boolean>(false);
-  const [isLadderOpen, setIsLadderOpen] = useState<boolean>(false);
-  const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
-  const [isPowderDBOpen, setIsPowderDBOpen] = useState<boolean>(false);
-  const [isProjectileDBOpen, setIsProjectileDBOpen] = useState<boolean>(false);
-  const [isMatchOpen, setIsMatchOpen] = useState<boolean>(false);
-  const [isOBTOpen, setIsOBTOpen] = useState<boolean>(false);
-  const [isTruingOpen, setIsTruingOpen] = useState<boolean>(false);
-  const [isRecoilOpen, setIsRecoilOpen] = useState<boolean>(false);
-  const [isTrajectoryOpen, setIsTrajectoryOpen] = useState<boolean>(false);
-  const [isBarrelStepperOpen, setIsBarrelStepperOpen] = useState<boolean>(false);
-  const [isCaseWaterOpen, setIsCaseWaterOpen] = useState<boolean>(false);
-  const [isWildcatOpen, setIsWildcatOpen] = useState<boolean>(false);
-  const [isImportOpen, setIsImportOpen] = useState<boolean>(false);
-  const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
-  const [isCartridgeSelectorOpen, setIsCartridgeSelectorOpen] = useState<boolean>(false);
-  const [isAmmoCanLabelOpen, setIsAmmoCanLabelOpen] = useState<boolean>(false);
-  const [isBatchCostOpen, setIsBatchCostOpen] = useState<boolean>(false);
-  const [isCartridgeCompareOpen, setIsCartridgeCompareOpen] = useState<boolean>(false);
-  const [isThermalStabilityOpen, setIsThermalStabilityOpen] = useState<boolean>(false);
-  const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState<boolean>(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
-  const [isUserManualOpen, setIsUserManualOpen] = useState<boolean>(false);
-  const [isLegalDisclaimerOpen, setIsLegalDisclaimerOpen] = useState<boolean>(false);
-  const [isEcosystemOpen, setIsEcosystemOpen] = useState<boolean>(false);
-  const [isPrimerDBOpen, setIsPrimerDBOpen] = useState<boolean>(false);
-  const [isBurnChartOpen, setIsBurnChartOpen] = useState<boolean>(false);
-  const [isBulletJumpOpen, setIsBulletJumpOpen] = useState<boolean>(false);
-  const [isRangeCardOpen, setIsRangeCardOpen] = useState<boolean>(false);
-  const [isPowderMeasureOpen, setIsPowderMeasureOpen] = useState<boolean>(false);
-  const [isSaveLoadProjectOpen, setIsSaveLoadProjectOpen] = useState<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // User Settings State
-  const [settings, setSettings] = useState<LoadBenchSettings>(() => {
+  const persistSettings = (next: LoadBenchSettings) => {
+    setSettings(next);
     try {
-      const saved = localStorage.getItem('loadbench_settings');
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
+      localStorage.setItem('loadbench_settings', JSON.stringify(next));
     } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
-
-  const handleSaveSettings = (newSettings: LoadBenchSettings) => {
-    setSettings(newSettings);
-    setIsMetric(newSettings.isMetric);
-    try {
-      localStorage.setItem('loadbench_settings', JSON.stringify(newSettings));
-    } catch (e) {
-      console.error('Failed to persist settings:', e);
+      // Ignore storage errors
     }
   };
 
-  // Global Keyboard Shortcuts (Ctrl+O, Ctrl+S, Ctrl+P, Ctrl+I)
+  const handleToggleUnits = () => {
+    const nextMetric = !settings.isMetric;
+    persistSettings({
+      ...settings,
+      isMetric: nextMetric,
+      pressureUnit: nextMetric ? (settings.pressureUnit === 'mpa' ? 'mpa' : 'bar') : 'psi',
+      temperatureUnit: nextMetric ? 'c' : 'f',
+    });
+  };
+
+  // Optional, non-forced GitHub Releases update check on desktop launch
+  useEffect(() => {
+    let active = true;
+    checkForAppUpdate().then((res) => {
+      if (!active) return;
+      if (res.status === 'available' && res.version && res.install) {
+        setAvailableUpdate({ version: res.version, installing: false, install: res.install });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCheckUpdates = async () => {
+    showNotice('Checking GitHub Releases for updates...');
+    const res = await checkForAppUpdate();
+    if (res.status === 'available' && res.version && res.install) {
+      setAvailableUpdate({ version: res.version, installing: false, install: res.install });
+      showNotice(`LoadBench v${res.version} is available (optional install in status bar).`);
+    } else if (res.status === 'up-to-date') {
+      showNotice(`LoadBench v${APP_VERSION} is up to date.`);
+    } else {
+      showNotice(res.message || 'Could not check for updates.', res.status === 'error' ? 'error' : 'info');
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!availableUpdate) return;
+    setAvailableUpdate((prev) => (prev ? { ...prev, installing: true } : null));
+    try {
+      await availableUpdate.install();
+    } catch {
+      setAvailableUpdate((prev) => (prev ? { ...prev, installing: false } : null));
+      showNotice('Update download failed. You can also download installers from GitHub Releases.', 'error');
+    }
+  };
+
+  // Global keyboard shortcuts (ignored while editing text fields)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
       if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'o') {
+        const key = e.key.toLowerCase();
+        if (key === 'o') {
           e.preventDefault();
-          setIsCartridgeSelectorOpen(true);
-        } else if (e.key === 's') {
+          setActiveModal('cartridgeSelector');
+        } else if (key === 's') {
           e.preventDefault();
-          setIsSaveLoadProjectOpen(true);
-        } else if (e.key === 'p') {
+          setActiveModal('saveProject');
+        } else if (key === 'p') {
           e.preventDefault();
-          setIsExportOpen(true);
-        } else if (e.key === 'i') {
+          setActiveModal('export');
+        } else if (key === 'i') {
           e.preventDefault();
-          setIsImportOpen(true);
+          setActiveModal('import');
         }
       }
     };
@@ -245,47 +405,107 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Cartridge Selection Handler
-  const handleSelectCartridge = (newCartridge: CartridgeSpec) => {
-    setCartridge(newCartridge);
-    setBarrelLength(newCartridge.default_barrel_length_in);
+  const computeSafeStartingCharge = (
+    c: CartridgeSpec,
+    b: ProjectileSpec,
+    p: PropellantSpec,
+    bblLen: number,
+    seatIn: number,
+    pr: PrimerSpec
+  ): number => {
+    const baseInput = {
+      cartridge: c,
+      projectile: b,
+      propellant: p,
+      chargeGrains: Math.max(1, c.overflow_capacity_gr_h2o * 0.5),
+      barrelLengthInches: bblLen,
+      seatingDepthInches: seatIn,
+      shotStartPressureBar: b.shot_start_pressure_bar,
+      primer: pr,
+      powderTemperatureF: 70,
+      isTouchingLands: false,
+      baOffsetPct: 0,
+      solverOptions,
+    };
+    const byPressure = solveChargeForPressure(baseInput, c.max_pressure_bar * 0.85);
+    const byFill = solveChargeForFillRatio(baseInput, 95);
+    return Number(Math.max(0.5, Math.min(byPressure.chargeGrains, byFill.chargeGrains)).toFixed(1));
+  };
 
-    // Auto-sync primer pocket & primer
+  const pickSuitablePropellant = (c: CartridgeSpec, current: PropellantSpec): PropellantSpec => {
+    const handgun = isHandgunCartridge(c);
+    if (handgun && current.burn_rate_ba < 0.9) {
+      return (
+        propellants.find((p) => p.id === 'hodgdon_titegroup') ||
+        propellants.find((p) => p.burn_rate_ba >= 1.2) ||
+        current
+      );
+    }
+    if (!handgun && current.burn_rate_ba > 1.0) {
+      return (
+        propellants.find((p) => p.id === 'hodgdon_varget') ||
+        propellants.find((p) => p.id === 'hodgdon_h4350') ||
+        propellants.find((p) => p.burn_rate_ba <= 0.7) ||
+        current
+      );
+    }
+    return current;
+  };
+
+  const handleSelectCartridge = (newCartridge: CartridgeSpec, preserveCharge = false) => {
+    setCartridge(newCartridge);
+    const nextBarrel = newCartridge.default_barrel_length_in || 24;
+    setBarrelLength(nextBarrel);
+
     const pocket = newCartridge.default_primer_pocket || 'large_rifle';
     setSelectedPrimerPocket(pocket);
-    const matchingPrimer = 
-      primers.find(p => p.id === newCartridge.default_primer_id) || 
-      primers.find(p => p.pocket_size === pocket) || 
+    const matchingPrimer =
+      primers.find((p) => p.id === newCartridge.default_primer_id) ||
+      primers.find((p) => p.pocket_size === pocket) ||
       primers[0];
     setSelectedPrimer(matchingPrimer);
 
-    // Auto-select matching caliber bullet if available
-    const matchingProj = projectiles.find(p => Math.abs(p.caliber_in - newCartridge.bullet_diameter_in) < 0.005);
-    if (matchingProj) {
-      setProjectile(matchingProj);
-      setSeatingDepth(matchingProj.default_seating_depth_in);
+    // Prefer exact caliber match (<= 0.002") before looser fallback so .38 Special doesn't match 9mm
+    const exactProj = projectiles.find(
+      (p) => Math.abs(p.caliber_in - newCartridge.bullet_diameter_in) <= 0.002
+    );
+    const closeProj =
+      exactProj ||
+      projectiles.find((p) => Math.abs(p.caliber_in - newCartridge.bullet_diameter_in) <= 0.005);
+    const nextProj = closeProj || projectile;
+    const nextSeat = closeProj ? closeProj.default_seating_depth_in : seatingDepth;
+    if (closeProj) {
+      setProjectile(closeProj);
+      setSeatingDepth(closeProj.default_seating_depth_in);
+    }
+
+    if (!preserveCharge) {
+      const nextProp = pickSuitablePropellant(newCartridge, propellant);
+      setPropellant(nextProp);
+      setBaOffsetPct(0);
+      setIsTouchingLands(false);
+      setChargeGrains(
+        computeSafeStartingCharge(newCartridge, nextProj, nextProp, nextBarrel, nextSeat, matchingPrimer)
+      );
     }
   };
 
-  // Primer Pocket Switcher Handler
   const handleChangePrimerPocket = (pocket: PrimerPocketSize) => {
     setSelectedPrimerPocket(pocket);
-    const available = primers.filter(p => p.pocket_size === pocket);
+    const available = primers.filter((p) => p.pocket_size === pocket);
     if (available.length > 0) {
       setSelectedPrimer(available[0]);
     }
   };
 
-  // Usable Combustion Chamber Volume (cm³)
   const usableChamberVolCm3 = useMemo(() => {
     const grossCaseCm3 = cartridge.overflow_capacity_gr_h2o * 0.06479891;
     const seatingDepthCm = seatingDepth * 2.54;
     const bulletRadiusCm = (cartridge.bullet_diameter_in * 2.54) / 2;
-    const seatedBulletVolCm3 = Math.PI * Math.pow(bulletRadiusCm, 2) * seatingDepthCm * 0.95;
+    const seatedBulletVolCm3 = Math.PI * bulletRadiusCm * bulletRadiusCm * seatingDepthCm * 0.95;
     return Math.max(0.1, grossCaseCm3 - seatedBulletVolCm3);
   }, [cartridge, seatingDepth]);
 
-  // Main Interior Ballistics Simulation Solve
   const { simulationResult, solveTimeMs } = useMemo(() => {
     const start = performance.now();
     const result = simulateInteriorBallistics({
@@ -300,41 +520,76 @@ export const App: React.FC = () => {
       primer: selectedPrimer,
       powderTemperatureF,
       isTouchingLands,
+      solverOptions,
     });
-    const duration = performance.now() - start;
-    return { simulationResult: result, solveTimeMs: duration };
-  }, [cartridge, projectile, propellant, chargeGrains, barrelLength, seatingDepth, baOffsetPct, selectedPrimer, powderTemperatureF, isTouchingLands]);
+    return { simulationResult: result, solveTimeMs: performance.now() - start };
+  }, [
+    cartridge,
+    projectile,
+    propellant,
+    chargeGrains,
+    barrelLength,
+    seatingDepth,
+    baOffsetPct,
+    selectedPrimer,
+    powderTemperatureF,
+    isTouchingLands,
+    solverOptions,
+  ]);
 
-  // Live Recoil Dynamics
-  const recoilResult = useMemo(() => {
-    return calculateRecoilDynamics({
-      bulletWeightGrains: projectile.weight_grains,
-      powderChargeGrains: chargeGrains,
-      muzzleVelocityFps: simulationResult.muzzle_velocity_fps,
-      rifleWeightLbs: 9.5,
-    });
-  }, [projectile.weight_grains, chargeGrains, simulationResult.muzzle_velocity_fps]);
+  // Trigger optional audio warning only when transitioning into overpressure
+  const prevStatusRef = useRef(simulationResult.pressure_status);
+  useEffect(() => {
+    if (
+      settings.enableSoundAlerts &&
+      prevStatusRef.current !== 'danger' &&
+      simulationResult.pressure_status === 'danger'
+    ) {
+      playOverpressureAlertTone();
+    }
+    prevStatusRef.current = simulationResult.pressure_status;
+  }, [simulationResult.pressure_status, settings.enableSoundAlerts]);
 
-  // Live Gyroscopic Stability Sg
-  const stabilityResult = useMemo(() => {
-    return calculateGyroscopicStability({
-      bulletDiameterInches: projectile.caliber_in,
-      bulletWeightGrains: projectile.weight_grains,
-      bulletLengthInches: projectile.length_in,
+  const recoilResult = useMemo(
+    () =>
+      calculateRecoilDynamics({
+        bulletWeightGrains: projectile.weight_grains,
+        powderChargeGrains: chargeGrains,
+        muzzleVelocityFps: simulationResult.muzzle_velocity_fps,
+        rifleWeightLbs: 9.5,
+      }),
+    [projectile.weight_grains, chargeGrains, simulationResult.muzzle_velocity_fps]
+  );
+
+  // Single authoritative gyroscopic stability calculation shared by ProjectileDeck and DiagnosticsDeck
+  const stabilityResult = useMemo(
+    () =>
+      calculateGyroscopicStability({
+        bulletDiameterInches: projectile.caliber_in,
+        bulletWeightGrains: projectile.weight_grains,
+        bulletLengthInches: projectile.length_in,
+        barrelTwistInches,
+        muzzleVelocityFps: simulationResult.muzzle_velocity_fps,
+        temperatureF: settings.defaultAmbientTempF,
+        pressureInHg: settings.defaultAmbientPressureInHg,
+        isMonolithic: isMonolithicProjectile(projectile),
+      }),
+    [
+      projectile,
       barrelTwistInches,
-      muzzleVelocityFps: simulationResult.muzzle_velocity_fps,
-      temperatureF: powderTemperatureF,
-    });
-  }, [projectile.caliber_in, projectile.weight_grains, projectile.length_in, barrelTwistInches, simulationResult.muzzle_velocity_fps, powderTemperatureF]);
+      simulationResult.muzzle_velocity_fps,
+      settings.defaultAmbientTempF,
+      settings.defaultAmbientPressureInHg,
+    ]
+  );
 
-  // OBT Harmonics Nodes
-  const obtNodes = useMemo(() => {
-    return calculateOBTNodes(barrelLength, simulationResult.barrel_time_ms);
-  }, [barrelLength, simulationResult.barrel_time_ms]);
+  const obtNodes = useMemo(
+    () => calculateOBTNodes(barrelLength, simulationResult.barrel_time_ms),
+    [barrelLength, simulationResult.barrel_time_ms]
+  );
 
-  // Stepping Ladder Calculation
   const chargeLadderSteps = useMemo(() => {
-    if (!isLadderOpen) return [];
+    if (activeModal !== 'ladder') return [];
     return generateChargeLadder({
       cartridge,
       projectile,
@@ -347,12 +602,25 @@ export const App: React.FC = () => {
       primer: selectedPrimer,
       powderTemperatureF,
       isTouchingLands,
+      solverOptions,
     });
-  }, [isLadderOpen, cartridge, projectile, propellant, chargeGrains, barrelLength, seatingDepth, baOffsetPct, selectedPrimer, powderTemperatureF, isTouchingLands]);
+  }, [
+    activeModal,
+    cartridge,
+    projectile,
+    propellant,
+    chargeGrains,
+    barrelLength,
+    seatingDepth,
+    baOffsetPct,
+    selectedPrimer,
+    powderTemperatureF,
+    isTouchingLands,
+    solverOptions,
+  ]);
 
-  // Propellant Ranking Matrix Calculation
   const propellantRanking = useMemo(() => {
-    if (!isCompareOpen) return [];
+    if (activeModal !== 'compare') return [];
     return rankPropellantsForLoad(
       {
         cartridge,
@@ -364,14 +632,25 @@ export const App: React.FC = () => {
         primer: selectedPrimer,
         powderTemperatureF,
         isTouchingLands,
+        solverOptions,
       },
       propellants
     );
-  }, [isCompareOpen, cartridge, projectile, barrelLength, seatingDepth, propellants, selectedPrimer, powderTemperatureF, isTouchingLands]);
+  }, [
+    activeModal,
+    cartridge,
+    projectile,
+    barrelLength,
+    seatingDepth,
+    propellants,
+    selectedPrimer,
+    powderTemperatureF,
+    isTouchingLands,
+    solverOptions,
+  ]);
 
-  // Chronograph Calibration Helper
-  const handleCalibrateBa = (measuredFps: number) => {
-    return calibrateBaForChronograph(
+  const handleCalibrateBa = (measuredFps: number) =>
+    calibrateBaForChronograph(
       {
         cartridge,
         projectile,
@@ -384,91 +663,87 @@ export const App: React.FC = () => {
         primer: selectedPrimer,
         powderTemperatureF,
         isTouchingLands,
+        solverOptions,
       },
       measuredFps
     );
-  };
 
-  // Reset to Factory Specs
   const handleResetToDefaults = () => {
-    setChargeGrains(41.5);
+    const safeCharge = computeSafeStartingCharge(
+      cartridge,
+      projectile,
+      propellant,
+      cartridge.default_barrel_length_in,
+      projectile.default_seating_depth_in,
+      selectedPrimer
+    );
+    setChargeGrains(safeCharge);
     setBarrelLength(cartridge.default_barrel_length_in);
     setSeatingDepth(projectile.default_seating_depth_in);
     setBarrelTwistInches(8.0);
     setPowderTemperatureF(70);
     setIsTouchingLands(false);
     setBaOffsetPct(0);
+    showNotice(`Reset ${cartridge.name} to safe baseline (${safeCharge} gr).`);
   };
 
-  // Custom Wildcat Saved Handler
-  const handleSaveCustomWildcat = (newWildcat: CartridgeSpec) => {
-    setCustomCartridges(prev => {
-      const updated = [newWildcat, ...prev.filter(c => c.id !== newWildcat.id)];
+  const saveCustomCartridge = (newWildcat: CartridgeSpec, preserveCharge = false) => {
+    setCustomCartridges((prev) => {
+      const updated = [newWildcat, ...prev.filter((c) => c.id !== newWildcat.id)];
       try {
         localStorage.setItem('loadbench_custom_cartridges', JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to persist custom wildcats:', e);
+      } catch {
+        // Ignore storage errors
       }
       return updated;
     });
-    handleSelectCartridge(newWildcat);
-  };
-
-  // Import Handler (.qdf / .vol / .pro / .bul)
-  const handleImportCartridge = (imported: CartridgeSpec) => {
-    handleSaveCustomWildcat(imported);
+    handleSelectCartridge(newWildcat, preserveCharge);
   };
 
   const handleImportPropellants = (imported: PropellantSpec[]) => {
-    setCustomPropellants(prev => {
+    setCustomPropellants((prev) => {
       const map = new Map<string, PropellantSpec>();
-      prev.forEach(p => map.set(p.id, p));
-      imported.forEach(p => map.set(p.id, p));
+      prev.forEach((p) => map.set(p.id, p));
+      imported.forEach((p) => map.set(p.id, p));
       const updated = Array.from(map.values());
       try {
         localStorage.setItem('loadbench_custom_propellants', JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to persist custom propellants:', e);
+      } catch {
+        // Ignore storage errors
       }
       return updated;
     });
     if (imported.length > 0) {
       setPropellant(imported[0]);
+      showNotice(`Imported ${imported.length} propellant(s).`);
     }
   };
 
   const handleImportProjectiles = (imported: ProjectileSpec[]) => {
-    setCustomProjectiles(prev => {
+    setCustomProjectiles((prev) => {
       const map = new Map<string, ProjectileSpec>();
-      prev.forEach(p => map.set(p.id, p));
-      imported.forEach(p => map.set(p.id, p));
+      prev.forEach((p) => map.set(p.id, p));
+      imported.forEach((p) => map.set(p.id, p));
       const updated = Array.from(map.values());
       try {
         localStorage.setItem('loadbench_custom_projectiles', JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to persist custom projectiles:', e);
+      } catch {
+        // Ignore storage errors
       }
       return updated;
     });
     if (imported.length > 0) {
       setProjectile(imported[0]);
+      setSeatingDepth(imported[0].default_seating_depth_in);
+      showNotice(`Imported ${imported.length} projectile(s).`);
     }
   };
 
-  // Case Water Capacity Calibrated Handler
-  const handleApplyCaseWaterCapacity = (capacityGrH2O: number) => {
-    setCartridge(prev => ({
-      ...prev,
-      overflow_capacity_gr_h2o: capacityGrH2O,
-    }));
-  };
-
-  // Backup, Restore & Swap Handlers
   const handleRestoreAll = (
     c: CartridgeSpec[],
     p: PropellantSpec[],
     b: ProjectileSpec[],
-    settings?: Record<string, any>
+    restoredSettings?: LoadBenchSettings
   ) => {
     setCustomCartridges(c);
     setCustomPropellants(p);
@@ -477,13 +752,11 @@ export const App: React.FC = () => {
       localStorage.setItem('loadbench_custom_cartridges', JSON.stringify(c));
       localStorage.setItem('loadbench_custom_propellants', JSON.stringify(p));
       localStorage.setItem('loadbench_custom_projectiles', JSON.stringify(b));
-      if (settings) {
-        localStorage.setItem('loadbench_settings', JSON.stringify(settings));
-        if (settings.unitSystem === 'metric') setIsMetric(true);
-        if (settings.unitSystem === 'imperial') setIsMetric(false);
-      }
-    } catch (e) {
-      console.error('Failed to save restored data:', e);
+    } catch {
+      // Ignore storage errors
+    }
+    if (restoredSettings) {
+      persistSettings(restoredSettings);
     }
   };
 
@@ -495,8 +768,8 @@ export const App: React.FC = () => {
       localStorage.removeItem('loadbench_custom_cartridges');
       localStorage.removeItem('loadbench_custom_propellants');
       localStorage.removeItem('loadbench_custom_projectiles');
-    } catch (e) {
-      console.error('Failed to reset factory data:', e);
+    } catch {
+      // Ignore storage errors
     }
   };
 
@@ -507,7 +780,7 @@ export const App: React.FC = () => {
     charge: number,
     barrel: number
   ) => {
-    handleSelectCartridge(c);
+    handleSelectCartridge(c, true);
     setProjectile(b);
     setPropellant(p);
     setChargeGrains(charge);
@@ -515,153 +788,188 @@ export const App: React.FC = () => {
     setSeatingDepth(b.default_seating_depth_in);
   };
 
-  // Save Load Recipe (.loadbench / .ldb)
-  const handleSaveLoadProject = () => {
-    setIsSaveLoadProjectOpen(true);
-  };
+  const handleImportLoadRecipe = (parsed: ParsedLoadBenchRecipe) => {
+    const hydrated = hydrateLoadBenchRecipe(parsed, {
+      cartridges,
+      projectiles,
+      propellants,
+      primers,
+    });
 
-  // Open Load Recipe (.loadbench / .ldb / .wildcat / .load)
-  const handleOpenLoadProject = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
-  };
-
-  const handleImportLoadRecipe = (recipe: ParsedLoadBenchRecipe) => {
-    if (recipe.cartridge) {
-      const fullCartridge = {
-        default_barrel_length_in: 24.0,
-        ...recipe.cartridge,
-      } as CartridgeSpec;
-      handleSaveCustomWildcat(fullCartridge);
-    }
-    if (recipe.projectile) {
-      const fullProj = recipe.projectile as ProjectileSpec;
-      setCustomProjectiles(prev => {
-        const map = new Map<string, ProjectileSpec>();
-        prev.forEach(p => map.set(p.id, p));
-        if (fullProj.id) map.set(fullProj.id, fullProj);
-        const updated = Array.from(map.values());
-        try {
-          localStorage.setItem('loadbench_custom_projectiles', JSON.stringify(updated));
-        } catch {}
-        return updated;
-      });
-      setProjectile(fullProj);
-    }
-    if (recipe.propellant) {
-      const fullProp = recipe.propellant as PropellantSpec;
-      setCustomPropellants(prev => {
-        const map = new Map<string, PropellantSpec>();
-        prev.forEach(p => map.set(p.id, p));
-        if (fullProp.id) map.set(fullProp.id, fullProp);
-        const updated = Array.from(map.values());
-        try {
-          localStorage.setItem('loadbench_custom_propellants', JSON.stringify(updated));
-        } catch {}
-        return updated;
-      });
-      setPropellant(fullProp);
-    }
-    if (typeof recipe.chargeGrains === 'number') setChargeGrains(recipe.chargeGrains);
-    if (typeof recipe.barrelLengthInches === 'number') setBarrelLength(recipe.barrelLengthInches);
-    if (typeof recipe.barrelTwistInches === 'number') setBarrelTwistInches(recipe.barrelTwistInches);
-    if (typeof recipe.seatingDepthInches === 'number') setSeatingDepth(recipe.seatingDepthInches);
-    if (recipe.primer) setSelectedPrimer(recipe.primer as PrimerSpec);
-    if (recipe.primerPocket) setSelectedPrimerPocket(recipe.primerPocket);
-    if (typeof recipe.powderTemperatureF === 'number') setPowderTemperatureF(recipe.powderTemperatureF);
-    if (typeof recipe.isTouchingLands === 'boolean') setIsTouchingLands(recipe.isTouchingLands);
-    if (typeof recipe.baOffsetPct === 'number') setBaOffsetPct(recipe.baOffsetPct);
-  };
-
-  const processImportedFileText = (text: string) => {
-    try {
-      // 1. Try parsing native LoadBench recipe (.loadbench / .ldb)
-      const parsedRecipe = parseLoadBenchRecipeJSON(text);
-      if (parsedRecipe) {
-        handleImportLoadRecipe(parsedRecipe);
-        return true;
+    if (hydrated.cartridge) {
+      if (hydrated.cartridge.is_custom) {
+        saveCustomCartridge(hydrated.cartridge, true);
+      } else {
+        setCartridge(hydrated.cartridge);
       }
-      // 2. Try parsing Wildcat Studio spec (.wildcat / .wcs)
-      const parsedWildcat = parseWildcatSpecJSON(text);
-      if (parsedWildcat && parsedWildcat.name) {
-        handleSaveCustomWildcat(parsedWildcat as CartridgeSpec);
-        return true;
+    }
+    if (hydrated.projectile) {
+      if (hydrated.projectile.is_custom) {
+        handleImportProjectiles([hydrated.projectile]);
+      } else {
+        setProjectile(hydrated.projectile);
       }
-      // 3. Fallback legacy load JSON
-      const data = JSON.parse(text);
-      if (data.cartridge) setCartridge(data.cartridge);
-      if (data.projectile) setProjectile(data.projectile);
-      if (data.propellant) setPropellant(data.propellant);
-      if (data.chargeGrains) setChargeGrains(data.chargeGrains);
-      if (data.barrelLengthInches) setBarrelLength(data.barrelLengthInches);
-      if (data.seatingDepthInches) setSeatingDepth(data.seatingDepthInches);
-      if (data.primer) setSelectedPrimer(data.primer);
-      if (data.primerPocket) setSelectedPrimerPocket(data.primerPocket);
-      if (typeof data.powderTemperatureF === 'number') setPowderTemperatureF(data.powderTemperatureF);
-      if (typeof data.isTouchingLands === 'boolean') setIsTouchingLands(data.isTouchingLands);
-      if (typeof data.baOffsetPct === 'number') setBaOffsetPct(data.baOffsetPct);
-      return true;
-    } catch (err) {
-      console.error('Failed to parse load project file:', err);
+    }
+    if (hydrated.propellant) {
+      if (hydrated.propellant.is_custom) {
+        handleImportPropellants([hydrated.propellant]);
+      } else {
+        setPropellant(hydrated.propellant);
+      }
+    }
+    if (typeof hydrated.chargeGrains === 'number' && hydrated.chargeGrains > 0) {
+      setChargeGrains(hydrated.chargeGrains);
+    }
+    if (typeof hydrated.barrelLengthInches === 'number' && hydrated.barrelLengthInches > 0) {
+      setBarrelLength(hydrated.barrelLengthInches);
+    }
+    if (typeof hydrated.barrelTwistInches === 'number' && hydrated.barrelTwistInches > 0) {
+      setBarrelTwistInches(hydrated.barrelTwistInches);
+    }
+    if (typeof hydrated.seatingDepthInches === 'number' && hydrated.seatingDepthInches >= 0) {
+      setSeatingDepth(hydrated.seatingDepthInches);
+    }
+    if (hydrated.primer) setSelectedPrimer(hydrated.primer);
+    if (hydrated.primerPocket) setSelectedPrimerPocket(hydrated.primerPocket);
+    if (typeof hydrated.powderTemperatureF === 'number') setPowderTemperatureF(hydrated.powderTemperatureF);
+    if (typeof hydrated.isTouchingLands === 'boolean') setIsTouchingLands(hydrated.isTouchingLands);
+    if (typeof hydrated.baOffsetPct === 'number') setBaOffsetPct(hydrated.baOffsetPct);
+    showNotice(`Loaded recipe: ${parsed.metadata?.recipe_title || hydrated.cartridge?.name || 'Recipe'}`);
+  };
+
+  const processImportedFileText = (text: string, filename = '') => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      showNotice('File was empty.', 'error');
       return false;
     }
+
+    const parsedRecipe = parseLoadBenchRecipeJSON(trimmed);
+    if (parsedRecipe) {
+      handleImportLoadRecipe(parsedRecipe);
+      return true;
+    }
+
+    const parsedWildcat = parseWildcatSpecJSON(trimmed);
+    if (parsedWildcat) {
+      saveCustomCartridge(parsedWildcat);
+      showNotice(`Imported cartridge: ${parsedWildcat.name}`);
+      return true;
+    }
+
+    const parsedQdf = parseUniversalQDF(trimmed);
+    if (parsedQdf) {
+      saveCustomCartridge(parsedQdf);
+      showNotice(`Imported QDF cartridge: ${parsedQdf.name}`);
+      return true;
+    }
+
+    const lowerName = filename.toLowerCase();
+    if (lowerName.endsWith('.pro')) {
+      const pro = parseLegacyProRecord(trimmed);
+      if (pro.length > 0) {
+        handleImportPropellants(pro);
+        return true;
+      }
+    }
+    if (lowerName.endsWith('.bul')) {
+      const bul = parseLegacyBulRecord(trimmed);
+      if (bul.length > 0) {
+        handleImportProjectiles(bul);
+        return true;
+      }
+    }
+
+    const parsedVol = parseLegacyVolRecord(trimmed);
+    if (parsedVol) {
+      saveCustomCartridge(parsedVol);
+      showNotice(`Imported .vol cartridge: ${parsedVol.name}`);
+      return true;
+    }
+
+    const proFallback = parseLegacyProRecord(trimmed);
+    if (proFallback.length > 0) {
+      handleImportPropellants(proFallback);
+      return true;
+    }
+
+    const bulFallback = parseLegacyBulRecord(trimmed);
+    if (bulFallback.length > 0) {
+      handleImportProjectiles(bulFallback);
+      return true;
+    }
+
+    showNotice(`Unsupported or invalid file format${filename ? `: ${filename}` : ''}.`, 'error');
+    return false;
   };
+
+  // Ref keeps Tauri and drag-and-drop listeners free of stale closures
+  const importTextRef = useRef(processImportedFileText);
+  importTextRef.current = processImportedFileText;
 
   const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showNotice('Selected file exceeds 2 MB limit.', 'error');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (text) processImportedFileText(text);
+      const text = event.target?.result;
+      if (typeof text === 'string') {
+        importTextRef.current(text, file.name);
+      }
     };
     reader.readAsText(file);
     e.target.value = '';
   };
 
-  // Handle cold-start and runtime file opens via macOS File Associations and Drag-Drop
   useEffect(() => {
-    // 1. Check for pending file on startup (cold start via Finder or CLI)
+    let disposed = false;
+    let unlistenFn: (() => void) | null = null;
+
     invoke<{ name: string; path: string; content: string } | null>('get_pending_open_file')
       .then((pending) => {
-        if (pending && pending.content) {
-          processImportedFileText(pending.content);
+        if (!disposed && pending?.content) {
+          importTextRef.current(pending.content, pending.name);
         }
       })
       .catch(() => {});
 
-    // 2. Listen for live file-open events from Tauri event loop (runtime Finder "Open With" / double-click)
-    let unlistenFn: (() => void) | null = null;
     listen<{ name: string; path: string; content: string }>('loadbench://open-file', (event) => {
-      if (event.payload && event.payload.content) {
-        processImportedFileText(event.payload.content);
+      if (!disposed && event.payload?.content) {
+        importTextRef.current(event.payload.content, event.payload.name);
       }
     })
       .then((unlisten) => {
-        unlistenFn = unlisten;
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenFn = unlisten;
+        }
       })
       .catch(() => {});
 
-    // 3. Window Drag-and-Drop Handler (drag .loadbench or .wildcat file onto LoadBench window)
     const handleDragOver = (e: DragEvent) => {
       e.preventDefault();
-      if (e.dataTransfer) {
-        e.dataTransfer.dropEffect = 'copy';
-      }
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     };
 
     const handleDrop = (e: DragEvent) => {
       e.preventDefault();
-      const files = e.dataTransfer?.files;
-      if (!files || files.length === 0) return;
-
-      const file = files[0];
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        showNotice('Dropped file exceeds 2 MB limit.', 'error');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (ev) => {
-        const text = ev.target?.result as string;
-        if (text) {
-          processImportedFileText(text);
+        const text = ev.target?.result;
+        if (typeof text === 'string') {
+          importTextRef.current(text, file.name);
         }
       };
       reader.readAsText(file);
@@ -671,59 +979,65 @@ export const App: React.FC = () => {
     window.addEventListener('drop', handleDrop);
 
     return () => {
+      disposed = true;
       if (unlistenFn) unlistenFn();
       window.removeEventListener('dragover', handleDragOver);
       window.removeEventListener('drop', handleDrop);
     };
   }, []);
 
+  const closeModal = () => setActiveModal(null);
+
   return (
     <div className="app-container">
-      {/* Top Navigation Bar with Dropdown Menus */}
       <Navbar
-        cartridges={cartridges}
         selectedCartridge={cartridge}
-        onSelectCartridge={handleSelectCartridge}
         isMetric={isMetric}
-        onToggleUnits={() => setIsMetric(!isMetric)}
-        onOpenCartridgeSelector={() => setIsCartridgeSelectorOpen(true)}
-        onOpenChargeSolver={() => setIsChargeSolverOpen(true)}
-        onOpenLadder={() => setIsLadderOpen(true)}
-        onOpenCompare={() => setIsCompareOpen(true)}
-        onOpenPowderDB={() => setIsPowderDBOpen(true)}
-        onOpenProjectileDB={() => setIsProjectileDBOpen(true)}
-        onOpenManufacturerMatch={() => setIsMatchOpen(true)}
-        onOpenOBT={() => setIsOBTOpen(true)}
-        onOpenTruing={() => setIsTruingOpen(true)}
-        onOpenTrajectory={() => setIsTrajectoryOpen(true)}
-        onOpenRecoil={() => setIsRecoilOpen(true)}
-        onOpenBarrelStepper={() => setIsBarrelStepperOpen(true)}
-        onOpenCaseWaterModal={() => setIsCaseWaterOpen(true)}
-        onOpenWildcatModal={() => setIsWildcatOpen(true)}
-        onOpenImport={() => setIsImportOpen(true)}
-        onOpenExport={() => setIsExportOpen(true)}
-        onOpenAmmoCanLabel={() => setIsAmmoCanLabelOpen(true)}
-        onOpenBatchCost={() => setIsBatchCostOpen(true)}
-        onOpenCartridgeCompare={() => setIsCartridgeCompareOpen(true)}
-        onOpenThermalStability={() => setIsThermalStabilityOpen(true)}
-        onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenUserManual={() => setIsUserManualOpen(true)}
-        onOpenLegalDisclaimer={() => setIsLegalDisclaimerOpen(true)}
-        onOpenEcosystem={() => setIsEcosystemOpen(true)}
-        onOpenPrimerDB={() => setIsPrimerDBOpen(true)}
-        onOpenBurnChart={() => setIsBurnChartOpen(true)}
-        onOpenBulletJump={() => setIsBulletJumpOpen(true)}
-        onOpenPowderMeasure={() => setIsPowderMeasureOpen(true)}
-        onOpenRangeCard={() => setIsRangeCardOpen(true)}
-        onSaveLoadProject={handleSaveLoadProject}
-        onOpenLoadProject={handleOpenLoadProject}
+        onToggleUnits={handleToggleUnits}
+        powderCount={propellants.length}
+        projectileCount={projectiles.length}
+        primerCount={primers.length}
+        cartridgeCount={cartridges.length}
+        onOpenCartridgeSelector={() => setActiveModal('cartridgeSelector')}
+        onOpenChargeSolver={() => setActiveModal('chargeSolver')}
+        onOpenLadder={() => setActiveModal('ladder')}
+        onOpenCompare={() => setActiveModal('compare')}
+        onOpenPowderDB={() => setActiveModal('powderDB')}
+        onOpenProjectileDB={() => setActiveModal('projectileDB')}
+        onOpenManufacturerMatch={() => setActiveModal('match')}
+        onOpenOBT={() => setActiveModal('obt')}
+        onOpenTruing={() => setActiveModal('truing')}
+        onOpenTrajectory={() => setActiveModal('trajectory')}
+        onOpenRecoil={() => setActiveModal('recoil')}
+        onOpenBarrelStepper={() => setActiveModal('barrelStepper')}
+        onOpenCaseWaterModal={() => setActiveModal('caseWater')}
+        onOpenWildcatModal={() => setActiveModal('wildcat')}
+        onOpenImport={() => setActiveModal('import')}
+        onOpenExport={() => setActiveModal('export')}
+        onOpenAmmoCanLabel={() => setActiveModal('ammoCanLabel')}
+        onOpenBatchCost={() => setActiveModal('batchCost')}
+        onOpenCartridgeCompare={() => setActiveModal('cartridgeCompare')}
+        onOpenThermalStability={() => setActiveModal('thermalStability')}
+        onOpenBackupRestore={() => setActiveModal('backupRestore')}
+        onOpenSettings={() => setActiveModal('settings')}
+        onOpenUserManual={() => setActiveModal('userManual')}
+        onOpenLegalDisclaimer={() => setActiveModal('license')}
+        onOpenEcosystem={(tab = 'handload') => {
+          setEcosystemTab(tab);
+          setActiveModal('ecosystem');
+        }}
+        onOpenPrimerDB={() => setActiveModal('primerDB')}
+        onOpenBurnChart={() => setActiveModal('burnChart')}
+        onOpenBulletJump={() => setActiveModal('bulletJump')}
+        onOpenPowderMeasure={() => setActiveModal('powderMeasure')}
+        onOpenRangeCard={() => setActiveModal('rangeCard')}
+        onSaveLoadProject={() => setActiveModal('saveProject')}
+        onOpenLoadProject={() => fileInputRef.current?.click()}
+        onCheckUpdates={handleCheckUpdates}
         onResetToDefaults={handleResetToDefaults}
       />
 
-      {/* Main Split-Screen Workbench */}
-      <main className="app-main">
-        {/* Left Side: Geometry, Projectile, and Propellant Decks */}
+      <main className="app-main no-print">
         <section ref={leftPanelRef} className="left-panel">
           <CartridgeDeck
             cartridge={cartridge}
@@ -735,8 +1049,9 @@ export const App: React.FC = () => {
             selectedPrimer={selectedPrimer}
             onChangePrimer={setSelectedPrimer}
             primers={primers}
-            onOpenCaseWaterModal={() => setIsCaseWaterOpen(true)}
+            onOpenCaseWaterModal={() => setActiveModal('caseWater')}
             isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
           />
 
           <ProjectileDeck
@@ -751,7 +1066,7 @@ export const App: React.FC = () => {
             onChangeTouchingLands={setIsTouchingLands}
             cartridgeBulletDiaIn={cartridge.bullet_diameter_in}
             usableChamberVolCm3={usableChamberVolCm3}
-            muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
+            stability={stabilityResult}
             isMetric={isMetric}
           />
 
@@ -766,23 +1081,25 @@ export const App: React.FC = () => {
             onChangePowderTemperature={setPowderTemperatureF}
             baOffsetPct={baOffsetPct}
             onChangeBaOffsetPct={setBaOffsetPct}
+            caseOverflowGrH2O={cartridge.overflow_capacity_gr_h2o}
             isMetric={isMetric}
-            onOpenChargeSolver={() => setIsChargeSolverOpen(true)}
-            onOpenBurnChart={() => setIsBurnChartOpen(true)}
+            temperatureUnit={settings.temperatureUnit}
+            onOpenChargeSolver={() => setActiveModal('chargeSolver')}
+            onOpenBurnChart={() => setActiveModal('burnChart')}
           />
         </section>
 
-        {/* Right Side: Diagnostics Badges & Dual Curve Chart */}
         <section className="right-panel">
           <DiagnosticsDeck
             result={simulationResult}
             mapPressureBar={cartridge.max_pressure_bar}
             isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
             recoilEnergyFtLbs={recoilResult.recoilEnergyFtLbs}
             recoilVelocityFps={recoilResult.recoilVelocityFps}
             stabilitySg={stabilityResult.sg}
-            onOpenRecoil={() => setIsRecoilOpen(true)}
-            onOpenTrajectory={() => setIsTrajectoryOpen(true)}
+            onOpenRecoil={() => setActiveModal('recoil')}
+            onOpenTrajectory={() => setActiveModal('trajectory')}
           />
 
           <BallisticsChart
@@ -791,412 +1108,483 @@ export const App: React.FC = () => {
             caseLengthInches={cartridge.case_length_in}
             mapPressureBar={cartridge.max_pressure_bar}
             isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
             obtNodes={obtNodes}
           />
         </section>
       </main>
 
-      {/* Bottom Status Bar */}
       <StatusBar
         status={simulationResult.pressure_status}
         maxPressureBar={simulationResult.max_pressure_bar}
         mapPressureBar={cartridge.max_pressure_bar}
         calcTimeMs={solveTimeMs}
         cartridgeName={cartridge.name}
+        odeTimeStepUs={settings.odeTimeStepUs}
+        appVersion={APP_VERSION}
+        notice={notice}
+        availableUpdate={availableUpdate ? { version: availableUpdate.version, installing: availableUpdate.installing } : null}
+        onInstallUpdate={handleInstallUpdate}
+        onDismissUpdate={() => setAvailableUpdate(null)}
       />
 
-      {/* Safe Working Range & Charge Solver */}
-      <SafeChargeSolverModal
-        isOpen={isChargeSolverOpen}
-        onClose={() => setIsChargeSolverOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        currentChargeGrains={chargeGrains}
-        barrelLengthInches={barrelLength}
-        seatingDepthInches={seatingDepth}
-        primer={selectedPrimer}
-        powderTemperatureF={powderTemperatureF}
-        isTouchingLands={isTouchingLands}
-        baOffsetPct={baOffsetPct}
-        onApplyCharge={(charge) => {
-          setChargeGrains(charge);
-        }}
-        isMetric={isMetric}
-      />
+      <Suspense fallback={null}>
+        {activeModal === 'chargeSolver' && (
+          <SafeChargeSolverModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            currentChargeGrains={chargeGrains}
+            barrelLengthInches={barrelLength}
+            seatingDepthInches={seatingDepth}
+            primer={selectedPrimer}
+            powderTemperatureF={powderTemperatureF}
+            isTouchingLands={isTouchingLands}
+            baOffsetPct={baOffsetPct}
+            solverOptions={solverOptions}
+            onApplyCharge={setChargeGrains}
+            isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
+          />
+        )}
 
-      <ChargeLadderModal
-        isOpen={isLadderOpen}
-        onClose={() => setIsLadderOpen(false)}
-        steps={chargeLadderSteps}
-        currentCharge={chargeGrains}
-        mapPressureBar={cartridge.max_pressure_bar}
-        onSelectCharge={(charge) => {
-          setChargeGrains(charge);
-          setIsLadderOpen(false);
-        }}
-        isMetric={isMetric}
-      />
+        {activeModal === 'ladder' && (
+          <ChargeLadderModal
+            isOpen
+            onClose={closeModal}
+            steps={chargeLadderSteps}
+            currentCharge={chargeGrains}
+            mapPressureBar={cartridge.max_pressure_bar}
+            onSelectCharge={(charge) => {
+              setChargeGrains(charge);
+              closeModal();
+            }}
+            isMetric={isMetric}
+          />
+        )}
 
-      <PowderCompareModal
-        isOpen={isCompareOpen}
-        onClose={() => setIsCompareOpen(false)}
-        ranking={propellantRanking}
-        propellants={propellants}
-        onSelectPropellantAndCharge={(newProp, newCharge) => {
-          setPropellant(newProp);
-          setChargeGrains(newCharge);
-        }}
-        isMetric={isMetric}
-      />
+        {activeModal === 'compare' && (
+          <PowderCompareModal
+            isOpen
+            onClose={closeModal}
+            ranking={propellantRanking}
+            propellants={propellants}
+            onSelectPropellantAndCharge={(newProp, newCharge) => {
+              setPropellant(newProp);
+              setChargeGrains(newCharge);
+            }}
+            isMetric={isMetric}
+          />
+        )}
 
-      <PowderDatabaseModal
-        isOpen={isPowderDBOpen}
-        onClose={() => setIsPowderDBOpen(false)}
-        propellants={propellants}
-        activePropellant={propellant}
-        onSelectPropellant={(p) => setPropellant(p)}
-      />
+        {activeModal === 'powderDB' && (
+          <PowderDatabaseModal
+            isOpen
+            onClose={closeModal}
+            propellants={propellants}
+            activePropellant={propellant}
+            onSelectPropellant={setPropellant}
+          />
+        )}
 
-      <ProjectileDatabaseModal
-        isOpen={isProjectileDBOpen}
-        onClose={() => setIsProjectileDBOpen(false)}
-        projectiles={projectiles}
-        activeProjectile={projectile}
-        onSelectProjectile={(p) => {
-          setProjectile(p);
-          setSeatingDepth(p.default_seating_depth_in);
-        }}
-        cartridgeBulletDiaIn={cartridge.bullet_diameter_in}
-        barrelTwistInches={barrelTwistInches}
-        muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
-        isMetric={isMetric}
-      />
+        {activeModal === 'projectileDB' && (
+          <ProjectileDatabaseModal
+            isOpen
+            onClose={closeModal}
+            projectiles={projectiles}
+            activeProjectile={projectile}
+            onSelectProjectile={(p) => {
+              setProjectile(p);
+              setSeatingDepth(p.default_seating_depth_in);
+            }}
+            cartridgeBulletDiaIn={cartridge.bullet_diameter_in}
+            barrelTwistInches={barrelTwistInches}
+            muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
+            isMetric={isMetric}
+          />
+        )}
 
-      <ManufacturerMatchModal
-        isOpen={isMatchOpen}
-        onClose={() => setIsMatchOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        currentChargeGrains={chargeGrains}
-        currentBarrelLengthIn={barrelLength}
-        currentSeatingDepthIn={seatingDepth}
-        currentResult={simulationResult}
-        onApplyBaOffset={(offset) => setBaOffsetPct(offset)}
-        onApplyChargeWeight={(charge) => setChargeGrains(charge)}
-        isMetric={isMetric}
-      />
+        {activeModal === 'match' && (
+          <ManufacturerMatchModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            currentChargeGrains={chargeGrains}
+            currentBarrelLengthIn={barrelLength}
+            currentSeatingDepthIn={seatingDepth}
+            currentResult={simulationResult}
+            onApplyBaOffset={setBaOffsetPct}
+            onApplyChargeWeight={setChargeGrains}
+            isMetric={isMetric}
+          />
+        )}
 
-      <OBTModal
-        isOpen={isOBTOpen}
-        onClose={() => setIsOBTOpen(false)}
-        nodes={obtNodes}
-        barrelLengthInches={barrelLength}
-        currentBarrelTimeMs={simulationResult.barrel_time_ms}
-      />
+        {activeModal === 'obt' && (
+          <OBTModal
+            isOpen
+            onClose={closeModal}
+            nodes={obtNodes}
+            barrelLengthInches={barrelLength}
+            currentBarrelTimeMs={simulationResult.barrel_time_ms}
+          />
+        )}
 
-      <ChronoTruingModal
-        isOpen={isTruingOpen}
-        onClose={() => setIsTruingOpen(false)}
-        propellant={propellant}
-        currentVelocityFps={simulationResult.muzzle_velocity_fps}
-        onApplyBaOffset={setBaOffsetPct}
-        onCalibrateBa={handleCalibrateBa}
-      />
+        {activeModal === 'truing' && (
+          <ChronoTruingModal
+            isOpen
+            onClose={closeModal}
+            propellant={propellant}
+            currentVelocityFps={simulationResult.muzzle_velocity_fps}
+            onApplyBaOffset={setBaOffsetPct}
+            onCalibrateBa={handleCalibrateBa}
+          />
+        )}
 
-      <RecoilModal
-        isOpen={isRecoilOpen}
-        onClose={() => setIsRecoilOpen(false)}
-        bulletWeightGrains={projectile.weight_grains}
-        chargeGrains={chargeGrains}
-        muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
-        cartridgeName={cartridge.name}
-        isMetric={isMetric}
-      />
+        {activeModal === 'recoil' && (
+          <RecoilModal
+            isOpen
+            onClose={closeModal}
+            bulletWeightGrains={projectile.weight_grains}
+            chargeGrains={chargeGrains}
+            muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
+            cartridgeName={cartridge.name}
+            isMetric={isMetric}
+          />
+        )}
 
-      <TrajectoryModal
-        isOpen={isTrajectoryOpen}
-        onClose={() => setIsTrajectoryOpen(false)}
-        muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
-        bulletWeightGrains={projectile.weight_grains}
-        bcG1={projectile.bc_g1}
-        bcG7={projectile.bc_g7}
-        projectileName={projectile.name}
-        cartridgeName={cartridge.name}
-        isMetric={isMetric}
-      />
+        {activeModal === 'trajectory' && (
+          <TrajectoryModal
+            isOpen
+            onClose={closeModal}
+            muzzleVelocityFps={simulationResult.muzzle_velocity_fps}
+            bulletWeightGrains={projectile.weight_grains}
+            bcG1={projectile.bc_g1}
+            bcG7={projectile.bc_g7}
+            projectileName={projectile.name}
+            cartridgeName={cartridge.name}
+            ambientTempF={settings.defaultAmbientTempF}
+            ambientPressureInHg={settings.defaultAmbientPressureInHg}
+            isMetric={isMetric}
+          />
+        )}
 
-      <BarrelLengthModal
-        isOpen={isBarrelStepperOpen}
-        onClose={() => setIsBarrelStepperOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        currentBarrelLengthInches={barrelLength}
-        seatingDepthInches={seatingDepth}
-        primer={selectedPrimer}
-        powderTemperatureF={powderTemperatureF}
-        isTouchingLands={isTouchingLands}
-        baOffsetPct={baOffsetPct}
-        onApplyBarrelLength={(len) => {
-          setBarrelLength(len);
-          setIsBarrelStepperOpen(false);
-        }}
-        isMetric={isMetric}
-      />
+        {activeModal === 'barrelStepper' && (
+          <BarrelLengthModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            currentBarrelLengthInches={barrelLength}
+            seatingDepthInches={seatingDepth}
+            primer={selectedPrimer}
+            powderTemperatureF={powderTemperatureF}
+            isTouchingLands={isTouchingLands}
+            baOffsetPct={baOffsetPct}
+            solverOptions={solverOptions}
+            onApplyBarrelLength={(len) => {
+              setBarrelLength(len);
+              closeModal();
+            }}
+            isMetric={isMetric}
+          />
+        )}
 
-      <CaseWaterWeightModal
-        isOpen={isCaseWaterOpen}
-        onClose={() => setIsCaseWaterOpen(false)}
-        nominalCapacityGrH2O={cartridge.overflow_capacity_gr_h2o}
-        cartridgeName={cartridge.name}
-        onApplyCapacity={(cap) => {
-          handleApplyCaseWaterCapacity(cap);
-          setIsCaseWaterOpen(false);
-        }}
-        isMetric={isMetric}
-      />
+        {activeModal === 'caseWater' && (
+          <CaseWaterWeightModal
+            isOpen
+            onClose={closeModal}
+            nominalCapacityGrH2O={cartridge.overflow_capacity_gr_h2o}
+            cartridgeName={cartridge.name}
+            onApplyCapacity={(cap) => {
+              setCartridge((prev) => ({ ...prev, overflow_capacity_gr_h2o: cap }));
+              closeModal();
+            }}
+            isMetric={isMetric}
+          />
+        )}
 
-      <CustomWildcatModal
-        isOpen={isWildcatOpen}
-        onClose={() => setIsWildcatOpen(false)}
-        onSaveWildcat={(w) => {
-          handleSaveCustomWildcat(w);
-          setIsWildcatOpen(false);
-        }}
-        isMetric={isMetric}
-      />
+        {activeModal === 'wildcat' && (
+          <CustomWildcatModal
+            isOpen
+            onClose={closeModal}
+            onSaveWildcat={(w) => {
+              saveCustomCartridge(w);
+              closeModal();
+            }}
+            isMetric={isMetric}
+          />
+        )}
 
-      <ImportModal
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        onImportCartridge={handleImportCartridge}
-        onImportPropellants={handleImportPropellants}
-        onImportProjectiles={handleImportProjectiles}
-        onImportLoadRecipe={handleImportLoadRecipe}
-      />
+        {activeModal === 'import' && (
+          <ImportModal
+            isOpen
+            onClose={closeModal}
+            onImportCartridge={(c) => {
+              saveCustomCartridge(c);
+              showNotice(`Imported cartridge: ${c.name}`);
+            }}
+            onImportPropellants={handleImportPropellants}
+            onImportProjectiles={handleImportProjectiles}
+            onImportLoadRecipe={handleImportLoadRecipe}
+          />
+        )}
 
-      <SaveLoadProjectModal
-        isOpen={isSaveLoadProjectOpen}
-        onClose={() => setIsSaveLoadProjectOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        primer={selectedPrimer}
-        primerPocket={selectedPrimerPocket}
-        chargeGrains={chargeGrains}
-        barrelLengthInches={barrelLength}
-        barrelTwistInches={barrelTwistInches}
-        seatingDepthInches={seatingDepth}
-        powderTemperatureF={powderTemperatureF}
-        isTouchingLands={isTouchingLands}
-        baOffsetPct={baOffsetPct}
-        simulationResult={simulationResult}
-        defaultAuthor={settings.authorName}
-        defaultLotPrefix={settings.defaultLotPrefix}
-        defaultTargetRifle={settings.defaultTargetRifle}
-      />
+        {activeModal === 'saveProject' && (
+          <SaveLoadProjectModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            primer={selectedPrimer}
+            primerPocket={selectedPrimerPocket}
+            chargeGrains={chargeGrains}
+            barrelLengthInches={barrelLength}
+            barrelTwistInches={barrelTwistInches}
+            seatingDepthInches={seatingDepth}
+            powderTemperatureF={powderTemperatureF}
+            isTouchingLands={isTouchingLands}
+            baOffsetPct={baOffsetPct}
+            simulationResult={simulationResult}
+            isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
+            defaultAuthor={settings.authorName}
+            defaultLotPrefix={settings.defaultLotPrefix}
+            defaultTargetRifle={settings.defaultTargetRifle}
+          />
+        )}
 
-      <ExportReportModal
-        isOpen={isExportOpen}
-        onClose={() => setIsExportOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        barrelLength={barrelLength}
-        seatingDepth={seatingDepth}
-        result={simulationResult}
-        isMetric={isMetric}
-      />
+        {activeModal === 'export' && (
+          <ExportReportModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            primer={selectedPrimer}
+            primerPocket={selectedPrimerPocket}
+            chargeGrains={chargeGrains}
+            barrelLength={barrelLength}
+            barrelTwistInches={barrelTwistInches}
+            seatingDepth={seatingDepth}
+            powderTemperatureF={powderTemperatureF}
+            isTouchingLands={isTouchingLands}
+            baOffsetPct={baOffsetPct}
+            result={simulationResult}
+            isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
+          />
+        )}
 
-      {/* Cartridge Selector Modal (Searchable 385+ cartridges) */}
-      <CartridgeSelectorModal
-        isOpen={isCartridgeSelectorOpen}
-        onClose={() => setIsCartridgeSelectorOpen(false)}
-        cartridges={cartridges}
-        activeCartridge={cartridge}
-        onSelectCartridge={(c) => {
-          handleSelectCartridge(c);
-          setIsCartridgeSelectorOpen(false);
-        }}
-        isMetric={isMetric}
-      />
+        {activeModal === 'cartridgeSelector' && (
+          <CartridgeSelectorModal
+            isOpen
+            onClose={closeModal}
+            cartridges={cartridges}
+            activeCartridge={cartridge}
+            onSelectCartridge={(c) => {
+              handleSelectCartridge(c);
+              closeModal();
+            }}
+            isMetric={isMetric}
+          />
+        )}
 
-      {/* Printable Ammo Can & Box Label Generator */}
-      <AmmoCanLabelModal
-        isOpen={isAmmoCanLabelOpen}
-        onClose={() => setIsAmmoCanLabelOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        seatingDepthInches={seatingDepth}
-        primer={selectedPrimer}
-        barrelLengthInches={barrelLength}
-        result={simulationResult}
-        isMetric={isMetric}
-      />
+        {activeModal === 'ammoCanLabel' && (
+          <AmmoCanLabelModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            seatingDepthInches={seatingDepth}
+            primer={selectedPrimer}
+            barrelLengthInches={barrelLength}
+            result={simulationResult}
+            isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
+            defaultLotPrefix={settings.defaultLotPrefix}
+          />
+        )}
 
-      {/* Batch Cost & Handload Savings Calculator */}
-      <BatchCostModal
-        isOpen={isBatchCostOpen}
-        onClose={() => setIsBatchCostOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        primer={selectedPrimer}
-      />
+        {activeModal === 'batchCost' && (
+          <BatchCostModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            primer={selectedPrimer}
+          />
+        )}
 
-      {/* Dual Cartridge & Load Head-to-Head Comparison Duel */}
-      <CartridgeCompareModal
-        isOpen={isCartridgeCompareOpen}
-        onClose={() => setIsCartridgeCompareOpen(false)}
-        cartridgeA={cartridge}
-        projectileA={projectile}
-        propellantA={propellant}
-        chargeGrainsA={chargeGrains}
-        barrelLengthA={barrelLength}
-        primerA={selectedPrimer}
-        allCartridges={cartridges}
-        allProjectiles={projectiles}
-        allPropellants={propellants}
-        allPrimers={primers}
-        onLoadLoadBIntoWorkbench={handleLoadLoadBIntoWorkbench}
-        isMetric={isMetric}
-      />
+        {activeModal === 'cartridgeCompare' && (
+          <CartridgeCompareModal
+            isOpen
+            onClose={closeModal}
+            cartridgeA={cartridge}
+            projectileA={projectile}
+            propellantA={propellant}
+            chargeGrainsA={chargeGrains}
+            barrelLengthA={barrelLength}
+            primerA={selectedPrimer}
+            allCartridges={cartridges}
+            allProjectiles={projectiles}
+            allPropellants={propellants}
+            allPrimers={primers}
+            onLoadLoadBIntoWorkbench={handleLoadLoadBIntoWorkbench}
+            isMetric={isMetric}
+          />
+        )}
 
-      {/* Thermal Stability & Temperature Drift Analyzer */}
-      <ThermalStabilityModal
-        isOpen={isThermalStabilityOpen}
-        onClose={() => setIsThermalStabilityOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        barrelLengthInches={barrelLength}
-        seatingDepthInches={seatingDepth}
-        primer={selectedPrimer}
-        currentTempF={powderTemperatureF}
-        onApplyTemp={(tempF) => setPowderTemperatureF(tempF)}
-        isMetric={isMetric}
-      />
+        {activeModal === 'thermalStability' && (
+          <ThermalStabilityModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            barrelLengthInches={barrelLength}
+            seatingDepthInches={seatingDepth}
+            primer={selectedPrimer}
+            currentTempF={powderTemperatureF}
+            onApplyTemp={setPowderTemperatureF}
+            isMetric={isMetric}
+          />
+        )}
 
-      {/* Database Backup & Disaster Recovery Manager */}
-      <BackupRestoreModal
-        isOpen={isBackupRestoreOpen}
-        onClose={() => setIsBackupRestoreOpen(false)}
-        customCartridges={customCartridges}
-        customPropellants={customPropellants}
-        customProjectiles={customProjectiles}
-        onRestoreAll={handleRestoreAll}
-        onResetFactory={handleResetFactory}
-      />
+        {activeModal === 'backupRestore' && (
+          <BackupRestoreModal
+            isOpen
+            onClose={closeModal}
+            customCartridges={customCartridges}
+            customPropellants={customPropellants}
+            customProjectiles={customProjectiles}
+            onRestoreAll={handleRestoreAll}
+            onResetFactory={handleResetFactory}
+          />
+        )}
 
-      {/* Settings & Simulation Tuning Preferences */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        onSaveSettings={handleSaveSettings}
-      />
+        {activeModal === 'settings' && (
+          <SettingsModal
+            isOpen
+            onClose={closeModal}
+            settings={settings}
+            onSaveSettings={persistSettings}
+          />
+        )}
 
-      {/* Comprehensive Technical User Manual */}
-      <UserManualModal
-        isOpen={isUserManualOpen}
-        onClose={() => setIsUserManualOpen(false)}
-        onOpenLicense={() => setIsLegalDisclaimerOpen(true)}
-      />
+        {activeModal === 'userManual' && (
+          <UserManualModal
+            isOpen
+            onClose={closeModal}
+            onOpenLicense={() => setActiveModal('license')}
+          />
+        )}
 
-      {/* Software License & Legal Terms Modal */}
-      <LicenseModal
-        isOpen={isLegalDisclaimerOpen}
-        onClose={() => setIsLegalDisclaimerOpen(false)}
-      />
+        {activeModal === 'license' && <LicenseModal isOpen onClose={closeModal} />}
 
-      {/* ArmoryVault & Wildcat Studio Ecosystem Bridge */}
-      <EcosystemModal
-        isOpen={isEcosystemOpen}
-        onClose={() => setIsEcosystemOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        barrelLengthInches={barrelLength}
-        seatingDepthInches={seatingDepth}
-        primer={selectedPrimer}
-        result={simulationResult}
-        isMetric={isMetric}
-      />
+        {activeModal === 'ecosystem' && (
+          <EcosystemModal
+            isOpen
+            onClose={closeModal}
+            initialTab={ecosystemTab}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            barrelLengthInches={barrelLength}
+            seatingDepthInches={seatingDepth}
+            primer={selectedPrimer}
+            result={simulationResult}
+            defaultTargetRifle={settings.defaultTargetRifle}
+          />
+        )}
 
-      {/* Global Primer Library & Ignition Dynamics Explorer */}
-      <PrimerDatabaseModal
-        isOpen={isPrimerDBOpen}
-        onClose={() => setIsPrimerDBOpen(false)}
-        primers={primers}
-        activePrimer={selectedPrimer}
-        onSelectPrimer={(p) => setSelectedPrimer(p)}
-        activePocketSize={selectedPrimerPocket}
-        onChangePocketSize={handleChangePrimerPocket}
-      />
+        {activeModal === 'primerDB' && (
+          <PrimerDatabaseModal
+            isOpen
+            onClose={closeModal}
+            primers={primers}
+            activePrimer={selectedPrimer}
+            onSelectPrimer={setSelectedPrimer}
+            activePocketSize={selectedPrimerPocket}
+            onChangePocketSize={handleChangePrimerPocket}
+          />
+        )}
 
-      {/* Relative Powder Burn Rate Ranking Spectrum */}
-      <PowderBurnChartModal
-        isOpen={isBurnChartOpen}
-        onClose={() => setIsBurnChartOpen(false)}
-        propellants={propellants}
-        activePropellant={propellant}
-        onSelectPropellant={(p) => setPropellant(p)}
-      />
+        {activeModal === 'burnChart' && (
+          <PowderBurnChartModal
+            isOpen
+            onClose={closeModal}
+            propellants={propellants}
+            activePropellant={propellant}
+            onSelectPropellant={setPropellant}
+          />
+        )}
 
-      {/* CBTO & Bullet Jump Calculator */}
-      <BulletJumpModal
-        isOpen={isBulletJumpOpen}
-        onClose={() => setIsBulletJumpOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        seatingDepthInches={seatingDepth}
-        onChangeSeatingDepth={setSeatingDepth}
-        isTouchingLands={isTouchingLands}
-        onChangeTouchingLands={setIsTouchingLands}
-        peakPressurePsi={simulationResult.max_pressure_psi}
-        isMetric={isMetric}
-      />
+        {activeModal === 'bulletJump' && (
+          <BulletJumpModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            seatingDepthInches={seatingDepth}
+            onChangeSeatingDepth={setSeatingDepth}
+            isTouchingLands={isTouchingLands}
+            onChangeTouchingLands={setIsTouchingLands}
+            peakPressurePsi={simulationResult.max_pressure_psi}
+            isMetric={isMetric}
+          />
+        )}
 
-      {/* Printable Benchrest Range Card & Target Sheet */}
-      <RangeCardModal
-        isOpen={isRangeCardOpen}
-        onClose={() => setIsRangeCardOpen(false)}
-        cartridge={cartridge}
-        projectile={projectile}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        seatingDepthInches={seatingDepth}
-        primer={selectedPrimer}
-        barrelLengthInches={barrelLength}
-        result={simulationResult}
-        isMetric={isMetric}
-      />
+        {activeModal === 'rangeCard' && (
+          <RangeCardModal
+            isOpen
+            onClose={closeModal}
+            cartridge={cartridge}
+            projectile={projectile}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            seatingDepthInches={seatingDepth}
+            primer={selectedPrimer}
+            barrelLengthInches={barrelLength}
+            result={simulationResult}
+            isMetric={isMetric}
+            pressureUnit={settings.pressureUnit}
+            ambientTempF={settings.defaultAmbientTempF}
+            ambientPressureInHg={settings.defaultAmbientPressureInHg}
+            defaultTargetRifle={settings.defaultTargetRifle}
+            defaultLotPrefix={settings.defaultLotPrefix}
+          />
+        )}
 
-      {/* Volumetric Powder Measure & VMD Dispenser Calculator */}
-      <PowderMeasureModal
-        isOpen={isPowderMeasureOpen}
-        onClose={() => setIsPowderMeasureOpen(false)}
-        propellant={propellant}
-        chargeGrains={chargeGrains}
-        onChangeChargeGrains={setChargeGrains}
-      />
+        {activeModal === 'powderMeasure' && (
+          <PowderMeasureModal
+            isOpen
+            onClose={closeModal}
+            propellant={propellant}
+            chargeGrains={chargeGrains}
+            onChangeChargeGrains={setChargeGrains}
+          />
+        )}
+      </Suspense>
 
-      {/* Hidden File Input for Loading .load Projects */}
       <input
         ref={fileInputRef}
         type="file"
-        accept=".loadbench,.ldb,.wildcat,.wcs,.load,.json"
-        style={{ display: 'none' }}
+        accept=".loadbench,.ldb,.wildcat,.wcs,.qdf,.vol,.pro,.bul,.load,.json"
+        className="sr-hidden"
         onChange={handleFileSelected}
       />
     </div>

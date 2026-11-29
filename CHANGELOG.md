@@ -1,150 +1,46 @@
 # Changelog
 
-All notable changes to **LoadBench** (`Quick_load`) will be documented in this file.
+All notable changes to LoadBench are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-11-28
+
+### Changed
+- Relicensed LoadBench under the BSD 3-Clause License (`LICENSE`, `package.json`, `src-tauri/Cargo.toml`, `LicenseModal.tsx`).
+- Upgraded interior ballistics integration in `src/utils/ballisticsEngine.ts` to a 4th-order Runge-Kutta (RK4) solver with muzzle-exit interpolation, thermodynamic gas temperature estimation, and strict input validation.
+- Consolidated onto a single TypeScript RK4 solver and removed the unused, divergent Rust solver (`src-tauri/src/ballistics/`) and unused Rust `.vol` parser (`src-tauri/src/formats/`), renaming the Cargo package to `loadbench` / `loadbench_lib`.
+- Replaced exterior ballistics drag approximations in `src/utils/trajectoryEngine.ts` with BRL G1 and G7 Mach-vs-Cd drag tables, ICAO atmospheric density scaling, RK4 flight integration, and iterative zero-angle convergence.
+- Replaced the inverted OBT lookup in `src/utils/obtEngine.ts` with Chris Long's odd/even barrel-length equations.
+- Updated `src/utils/recoilEngine.ts` so muzzle brakes attenuate propellant gas momentum consistently across recoil energy, velocity, and impulse.
+- Replaced the rasterized app icon with a flat geometric vector SVG master (`public/icon.svg`, `src-tauri/icons/`) and unified the UI theme onto flat charcoal surfaces with a single primary accent (`#3b82f6`).
+- Removed external Google Fonts links from `index.html` and removed dead `armstrader.store` and 404 sibling links, pointing project links and updates to `https://github.com/cook0001/loadbench-source`.
+- Wired all 14 controls in `SettingsModal.tsx` (unit system, pressure unit including MPa, temperature scale, RK4 `dt`, Lagrange factor, barrel heat loss, MAP caution threshold, monolithic engraving P0, ambient weather, sound alerts, and reloader profile).
+- Converted all 31 modals in `src/App.tsx` to conditional `React.lazy` rendering so closed modals do zero background work and production bundles split cleanly.
+
+### Added
+- Tauri v2 least-privilege capability manifest (`src-tauri/capabilities/default.json`), explicit WebView Content Security Policy, and file-open extension and 2 MB size guards in `src-tauri/src/lib.rs` with unit tests.
+- Non-forced GitHub Releases auto-updater (`tauri-plugin-updater`, `tauri-plugin-process`, `src/utils/updater.ts`) with optional user-initiated installation from the status bar and Help menu.
+- macOS Developer ID code signing, Hardened Runtime (`bundle.macOS.hardenedRuntime`), and Apple notarization verification in `.github/workflows/release.yml`.
+- Linux GPG signing in `.github/workflows/release.yml` for embedded AppImage and RPM signatures, detached `.asc` signatures on `.AppImage`/`.deb`/`.rpm`, and GPG-signed `SHA256SUMS.txt.asc`.
+- Vitest unit test suite covering interior ballistics, G1/G7 exterior trajectories, OBT nodes, charge solver, recoil, gyroscopic stability, CBTO, case water capacity, barrel length stepping, reverse Ba solving, file parsers, and formatters.
+- `@media print` stylesheets for monochrome printing of `RangeCardModal` and `AmmoCanLabelModal`.
+
+### Fixed
+- Lossless `.loadbench` / `.ldb` round-trip serialization and catalog hydration in `SaveLoadProjectModal.tsx` and `src/utils/fileParsers.ts`.
+- Metric input conversions across `CartridgeDeck`, `ProjectileDeck`, `PropellantDeck`, `DiagnosticsDeck`, and `RangeCardModal`, plus dynamic charge slider bounds for handgun through `.50 BMG` loads.
+- Overpressure status classification strictly above 100% MAP and handgun starting-charge calculation in `src/utils/chargeSolverEngine.ts` (removing the `< 1700 bar` rifle floor override).
+- SAAMI MAP limits in `src/data/cartridges.json` for `.223 Remington`, `.308 Winchester`, `6.5 Creedmoor`, and `.38 Special (+P)`.
+- HTML escaping in `ExportReportModal.tsx` print sheet generation.
+- Quote-aware CSV parsing in `src/utils/fileParsers.ts`, `.vol` bore-area unit consistency in `EcosystemModal.tsx`, and `.vol`/`.qdf` support in drag-and-drop file ingestion.
+- `BallisticsChart.tsx` canvas height clipping, missing `ResizeObserver`, and per-mousemove base canvas redraw overhead.
+- Full-text content search in `UserManualModal.tsx`, `.btn-icon` styling, `.50 BMG` primer pocket labeling, and stale closure/StrictMode listener cleanup in `src/App.tsx`.
+- Hardened CI workflows (`.github/workflows/qc.yml`, `release.yml`, `audit.yml`) and `scripts/verify.sh` by removing `|| true` suppressions, enforcing `cargo fmt --check`, `cargo clippy --all-targets`, and `npm test`, and upgrading `vite` to resolve high-severity npm audit advisories.
 
 ## [1.1.0] - 2026-09-20
 
 ### Added
-- **Local Pre-Flight Verification Pipeline (`scripts/verify.sh`, `package.json`)**:
-  - Implemented 1-command verification suite (`npm run verify`) running full frontend typechecks (`tsc --noEmit`), production Vite bundling, Cargo check, strict Clippy (`-D warnings`), Rust unit tests, CSS vendor prefix hygiene, and version lock verification in under 15 seconds.
-  - Guarantees 100% first-time success on GitHub Actions before pushing commits, completely eliminating failed runner minutes.
-- **CI Runner Hardening & Resource Optimization (`.github/workflows/qc.yml`, `release.yml`, `audit.yml`)**:
-  - Implemented `concurrency: cancel-in-progress: true` across all workflows to automatically terminate superseded jobs and prevent duplicate runner billing.
-  - Integrated `swatinem/rust-cache@v2` across macOS, Windows, and Linux, slashing CI compile times by 60–75%.
-  - Added fast pre-release gate job (`pre-release-qc`) in `release.yml` running in under 60 seconds; heavy parallel matrix runners (macOS, Windows, Linux) only spin up if the gate passes.
-  - Modernized Linux build dependencies to `libayatana-appindicator3-dev` and Node 22 LTS.
-  - Added automated `SHA256SUMS.txt` generation and upload to GitHub Releases for installer verification on `armstrader.store/security`.
-  - Added weekly automated security vulnerability audit (`audit.yml`) scanning Rust crates and npm packages.
-- **Software License & Legal Terms Modal (`LicenseModal.tsx`, `Navbar.tsx`, `App.tsx`, `App.css`)**:
-  - Created dedicated 4-tab high-contrast CAD dark-theme modal matching the Wildcat Studio standard: Proprietary Freeware EULA, Cleanroom Thermodynamic Physics (Noble-Abel equation, Vieille's law, covolume, Lagrange inertia, OBT acoustics), Reloading Safety Advisory (mandatory 10% charge reduction, ±3–5% lot variances, overpressure diagnostics), and Third-Party Open Source Notices.
-  - Integrated 1-click **Copy Full License Text** with clipboard toast and external portal navigation to `armstrader.store/loadbench`.
-- **In-App User Manual Overhaul (`UserManualModal.tsx`, `App.css`)**:
-  - Completely updated and structured into 8 searchable sections: Quickstart Workflow, Interior Ballistics Theory, Dual Telemetry Curves (Pressure & Velocity), Primer Brisance & Shot Start P0, Chris Long OBT Harmonics, Universal File Interchange & Drag-and-Drop (`.loadbench`, `.wildcat`, `.vol`, `.qdf`, `.range`), Precision Firearms Ecosystem, and Legal Terms & Reloading Advisory.
-  - Eliminated all raw inline styles, moving layout and typography into modular classes in `src/App.css`.
-- **Native OS File Association & Universal Recipe/Wildcat Import (`src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`, `src/App.tsx`, `src/utils/fileParsers.ts`, `src/components/modals/ImportModal.tsx`)**:
-  - Configured official macOS file associations (`CFBundleDocumentTypes` and `UTExportedTypeDeclarations`) in `tauri.conf.json` for `.loadbench` and `.ldb` (`Owner`, `com.loadbench.recipe`, conforming to `public.data` and `public.json`) as well as `.wildcat`, `.wcs`, and `.vol`.
-  - Implemented native Tauri `RunEvent::Opened` AppleEvent listener and managed mutex state `PendingOpenFile` with `get_pending_open_file` command to seamlessly handle cold-start launches and live Finder "Open With" file opens.
-  - Expanded in-app file picker filter to accept `.loadbench`, `.ldb`, `.wildcat`, `.wcs`, `.load`, and `.json`.
-  - Enhanced `parseWildcatSpecJSON` to support all schema variations, gross water capacity (`vol.gross_water_capacity_gr_h2o`), overall length (`dims.overall_length_in`), peak pressure, and flat/nested properties.
-  - Added direct window drag-and-drop file ingestion across the application.
-- **Direct 1-Click RangeStudio Export & Telemetry Bridge (`ExportReportModal.tsx`, `fileParsers.ts`)**:
-  - Added dedicated "Send to RangeStudio" action button in `ExportReportModal.tsx` outputting a native `.loadbench` recipe with complete interior ballistics telemetry (peak chamber pressure, muzzle velocity fps, muzzle energy, barrel time, propellant burnt percentage).
-  - Enhanced `exportLoadRecipeJSON` in `fileParsers.ts` to output standard `loadbench_recipe` schema with embedded `performance`, `dimensions`, and `metadata` objects directly consumable by RangeStudio's trajectory solver.
-  - Implemented standalone popup window fallback in `ExportReportModal.tsx` for robust load sheet printing across macOS WKWebView, Windows, and Linux.
-- **Custom Application & Taskbar Icon Suite (`app-icon.png`, `src-tauri/icons/`, `public/icon.png`)**:
-  - Implemented high-definition Thermodynamic Chamber Cutaway icon (Concept A) featuring a polished brass cartridge casing and an energetic neon amber / molten gold thermodynamic pressure peak.
-  - Generated complete cross-platform icon assets for macOS (`icon.icns`), Windows (`icon.ico`, `Square*Logo.png`), Linux (`32x32.png`, `64x64.png`, `128x128.png`, `icon.png`), and web favicon (`public/icon.png`, `public/favicon.ico`).
-- **Proprietary Freeware License & Distribution Alignment (`package.json`, `README.md`, `LICENSE`)**:
-  - Formalized proprietary free-to-use licensing model under the LoadBench End User License Agreement.
-  - Updated `package.json` to `"license": "SEE LICENSE IN LICENSE"`.
-  - Updated `README.md` with Proprietary Freeware badge and comprehensive License section.
-  - Established dedicated public binary release repository at [`cook0001/loadbench`](https://github.com/cook0001/loadbench) for pre-compiled standalone installers, SHA-256 checksums, and CI release verification.
-  - Clarified in documentation that `armstrader.store` is a free digital utilities suite for firearm owners, not a marketplace.
-  - Aligned binary release distribution references to `https://armstrader.store`.
-- **Native Handloading Recipe Interchange (`.loadbench` / `.ldb`) & Dedicated Modal (`SaveLoadProjectModal.tsx`)**:
-  - Interactive save dialog exporting complete handload recipe matching `https://armstrader.store/schemas/loadbench-recipe-v1.json` (`application/vnd.loadbench.recipe+json`).
-  - Preserves author attribution, production lot number, batch round count, target firearm, CBTO, jump to lands, and complete interior ballistics summary.
-  - Ingestible directly into ArmoryVault Desktop & Tauri ammo inventory systems.
-- **Reloader & Ballistician Profile System (`SettingsModal.tsx`)**:
-  - Added persistent author profile, default lot prefix, and primary target rifle preferences saved in `localStorage` (`loadbench_author_name`).
-- **Direct Wildcat Studio Cartridge Ingestion (`.wildcat` / `.wcs`)**:
-  - Added native JSON specification ingestion in `fileParsers.ts` and `ImportModal.tsx`, allowing 1-click import of custom cartridge designs created in Wildcat Studio.
-- **CSV Data Exports (`ChargeLadderModal.tsx`, `TrajectoryModal.tsx`)**:
-  - Added 1-click CSV export buttons for the charge stepping ladder and 1000-yard downrange exterior ballistics table.
-- **Global Productivity Shortcuts**:
-  - Added `Ctrl+S` / `Cmd+S` (Save Load Recipe), `Ctrl+P` / `Cmd+P` (Export Report), and `Ctrl+I` / `Cmd+I` (Import Data) shortcuts.
-  - Standalone primer laboratory browser inspecting all **109 centerfire primers across 15 manufacturers**.
-  - Advanced filtering by brand, pocket size (SP, SPM, LP, LPM, SR, SRM, LR, LRM), and category (Standard, Magnum, Match/Benchrest, Heavy Rifle).
-  - Physics gauges and comparative metrics: Brisance index, Pre-impulse pressure ($P_0$ bar/psi), Flame temperature ($T_{\text{flame}}$ K), Gas volume ($V_{\text{gas}}$ cm³), and Cup thickness (in).
-  - 1-click "Load into Workbench" action syncing active primer and pocket size directly to Deck 1.
-- **Relative Powder Burn Rate Spectrum Chart (`PowderBurnChartModal.tsx`)**:
-  - Comprehensive relative quickness ($Ba$) chart ranking **180+ smokeless propellants** from fastest to slowest.
-  - Burn speed categories (Extremely Fast Handgun, Fast Handgun, Medium Handgun / Magnum, Fast Rifle, Medium Benchmark Rifle, Slow Rifle / Magnum, Ultra Slow Extreme Magnum).
-  - Highlights active workstation propellant with instant $\pm 3$ adjacent powder substitution suggestions and burn rate delta percentages.
-  - 1-click propellant swap into Deck 3.
-- **Cartridge Base to Ogive (CBTO) & Bullet Jump Calculator (`cbtoEngine.ts`, `BulletJumpModal.tsx`)**:
-  - Dedicated seating depth and comparator gauge laboratory.
-  - Hornady / Sinclair standard bullet comparator insert diameter matching ($0.224''$ to $0.338''$).
-  - Jump preset stepping (Jam $+0.010''$, Touch $0.000''$, Hybrid Match $0.015'' - 0.020''$, Standard Jump $0.030'' - 0.050''$, Hunting Mag Box $0.080''+$).
-  - Barrel throat erosion wear tracker accounting for cumulative rounds fired.
-  - Live synchronization to workstation seating depth.
-- **Volumetric Powder Measure & VMD Cavity Sizing (`PowderMeasureModal.tsx`)**:
-  - Volumetric density calculator using propellant VMD ($cc/\text{grain}$) to compute rotor/cavity volume.
-  - Tailored dispenser presets: Lee Auto-Disk cavity sizes, RCBS Uniflow micrometer graduations, Hornady Lock-N-Load rotor depth, and Dillon Precision powder bar bolt travel.
-- **Printable 1-Page Benchrest Range Card & Chrono Logger (`RangeCardModal.tsx`)**:
-  - High-contrast monochrome printable range card for benchrest clipboards.
-  - Complete interior ballistics and load specification summary.
-  - 500-yard downrange trajectory table with bullet drop (inches, MOA, MIL) and 10mph crosswind drift.
-  - 10-shot chronograph logging grid with calculated Average velocity, Extreme Spread (ES), and Standard Deviation (SD).
-  - Environmental logging box (Temp, Pressure, Humidity, Density Altitude) and scannable ArmoryVault QR code.
-- **Dedicated Project Save & Open Handlers (`App.tsx`, `Navbar.tsx`)**:
-  - Implemented `.load` / `.json` project save and open handlers in the `File` menu and toolbar.
-  - Exports complete load state including cartridge, projectile, propellant, charge, seating depth, primer, barrel specs, and simulated ballistics.
-- **Comprehensive Global Rifle & Pistol Primer Catalog (`primers.json`, `CartridgeDeck.tsx`)**:
-  - Expanded the primer database to **109 primers** spanning **15 premier global manufacturers**: CCI, Federal Premium, Winchester, Remington, Sellier & Bellot, Fiocchi, Unis Ginex, Murom / Wolf / Tula / PMC, RWS / RUAG, Magtech / CBC, Cheddite, Norma Precision, Aguila, Barnaul, and Eley.
-  - Dedicated focus strictly on metallic rifle and pistol handloading (Small Pistol, Large Pistol, Small Rifle, Large Rifle, and .50 BMG Heavy Rifle), intentionally excluding shotgun/209 primers.
-  - Full thermochemical and mechanical ballistic properties for every model: brisance rating, initial pre-pressurization impulse (bar/psi), gas volume produced (cm³), flame temperature (K), and cup thickness (in).
-  - Enhanced primer selection UI in `CartridgeDeck.tsx`: automatically groups options by manufacturer with model counts (`CCI (15)`, `Federal (15)`, `Sellier & Bellot (9)`, etc.) and displays inline technical descriptions covering cup thickness, anvil hardness, and intended use cases.
-- **Safe Working Range & Charge Solver (`chargeSolverEngine.ts`, `SafeChargeSolverModal.tsx`)**:
-  - Implemented high-speed internal ballistics solver providing zero-guesswork charge range determination.
-  - **Automated Safe Envelope**: Automatically computes Minimum Starting Charge (-10% rule & safe ignition threshold), Maximum Safe Working Charge (100.0% SAAMI/CIP MAP), Proof/Overpressure Threshold (105% MAP), and 100% Non-Compressed Case Fill.
-  - **Chris Long OBT Harmonic Node Matching**: Computes theoretical acoustic stress wave transit times for the current barrel length and reverse-solves exact charge weights to synchronize bullet muzzle exit with acoustic nodes (Nodes 1-7), automatically flagging the optimal safe "Sweet Spot" node.
-  - **Interactive Reverse Target Solver**: Solves required charge weight to match user-defined Target Velocity (fps / m/s), Target Peak Chamber Pressure (psi / bar / % MAP), or Target Case Fill Ratio (%).
-  - **Propellant Suitability Diagnostics**: Analyzes combustion efficiency (% burnt at muzzle), loading density safety (< 75% flashover risk, > 105% heavy compression warning), and provides actionable suitability verdicts.
-  - **Complete Workup Stepping Ladder**: Stepped progression table spanning the entire safe working range with 1-click loading directly into the workstation.
-  - **Direct Deck & Nav Integration**: Accessible via `Calculators -> Safe Working Range & Charge Solver` and 1-click shortcut buttons in `PropellantDeck.tsx` (in the action row and next to the Charge Weight slider).
-- **Desktop Navbar Overhaul & Dropdown Navigation (`Navbar.tsx`)**:
-  - Replaced crowded flat navigation buttons with structured desktop menu bar dropdowns: `File`, `Calculators`, `Databases`, `Ecosystem`, and `Help & Settings`.
-  - Added Active Cartridge Badge button directly in the navbar showing the current chambering and standard, opening the full cartridge selector modal on click.
-  - Implemented global `Ctrl+O` / `Cmd+O` keyboard shortcut to open the cartridge selector modal.
-- **Interactive Cartridge Selector Modal (`CartridgeSelectorModal.tsx`)**:
-  - Searchable modal across 385+ verified SAAMI, CIP, and Wildcat cartridges with instant keystroke filtering.
-  - Caliber range filter chips: Small (.172-.224), Medium (6mm-6.5mm), Standard (7mm-.308), Large (8mm-.375), and Big Bore (.400+).
-  - Live technical specifications inspection panel displaying bullet diameter, case length, COAL, rim diameter, overflow water capacity, and maximum average pressure (MAP).
-- **Printable Ammo Can & Box Label Generator (`AmmoCanLabelModal.tsx`)**:
-  - Precision label layout generator supporting 2"×4" cartridge boxes and 3"×5" metal ammunition cans.
-  - Scannable vector QR code encoded with ArmoryVault handload interchange payload for instant mobile or desktop companion scanning.
-  - Configurable lot number, load date, custom batch notes, and formatted velocity/pressure specs.
-- **Batch Cost & Handload Savings Calculator (`BatchCostModal.tsx`)**:
-  - Comprehensive cost-per-round and batch production financial calculator accounting for powder ($/lb @ 7000 gr), primer ($/1000), bullet ($/box), and brass case amortization across user-defined firings.
-  - Commercial ammunition price comparison calculating total batch savings and press equipment ROI breakeven point.
-- **Head-to-Head Cartridge Comparison Duel (`CartridgeCompareModal.tsx`)**:
-  - Side-by-side simultaneous ballistics simulation comparing active workstation load against any challenger cartridge, projectile, powder, charge, and barrel length.
-  - Full comparative metrics table: muzzle velocity, kinetic energy, peak pressure (% MAP), powder burn completion %, powder efficiency (ft-lbs/gr), free recoil energy, and 500yd/1000yd downrange velocity, energy, and drop.
-  - 1-click button to swap challenger load directly into the active workbench.
-- **Thermal Stability & Temperature Drift Analyzer (`ThermalStabilityModal.tsx`)**:
-  - Temperature sensitivity spectrum simulating velocity and chamber pressure shifts from -20°F to 140°F (-29°C to 60°C).
-  - Visual overpressure warning indicators highlighting summer direct-sunlight danger thresholds where loads developed in cool weather approach or exceed SAAMI MAP.
-- **Database Backup & Disaster Recovery Manager (`BackupRestoreModal.tsx`)**:
-  - 1-click JSON backup export and restoration of all custom user cartridges, wildcats, powders, projectiles, and preferences.
-  - Safe file parser with item preview counts and factory reset options.
-- **Simulation Settings & Preferences Modal (`SettingsModal.tsx`)**:
-  - Configurable unit systems (Imperial/Metric), pressure units (psi, bar, MPa), numerical integration ODE step size, Lagrange gas inertia factor, heat loss percentage, and MAP warning thresholds.
-- **Comprehensive Technical User Manual (`UserManualModal.tsx`, `docs/USER_MANUAL.md`)**:
-  - 11 technical chapters detailing interior ballistics theory, Noble-Abel equation of state, Vieille's combustion law, powder burn rate indices, OBT harmonics, and ecosystem workflow.
-- **Reloading Safety & Legal Simulation Disclaimer (`LegalDisclaimerModal.tsx`, `docs/DISCLAIMER.md`)**:
-  - Formal reloading safety protocol, 10% charge reduction rules, and simulation disclaimer with user acknowledgment state.
-- **ArmoryVault & Wildcat Studio Ecosystem Bridge (`EcosystemModal.tsx`)**:
-  - Direct export of ArmoryVault Handload Cards (`.avr` and `.json`), Wildcat Studio interchange files (`.wildcat.json` and `.vol`), and `armstrader.store` community repository integration.
-- **1,120+ Factory Projectile Catalog**: Comprehensive expansion of verified bullets across 25 manufacturers (Hornady, Sierra, Nosler, Barnes, Berger, Speer, Lapua, Federal, Swift, Norma, Cutting Edge, Woodleigh, Berry's, Cast Performance, Lehigh Defense, Winchester, Remington, Hammer Bullets, Lake City, Peregrine) spanning all calibers (.172 through .50 BMG and handgun calibers 9mm, .357, .40/10mm, .44, .45, .454, .500 S&W).
-- **Accurate Ballistic & Engraving Modeling**: Physical projectile dimensions including bullet length, shank length, G1/G7 ballistic coefficients, base types (boat tail, flat base, round nose), and shot start engraving pressure ($P_0 = 380$ bar for monolithic copper, $250$ bar for standard jacketed lead core, $150$ bar for cast/plated lead).
-- **Projectile Database Modal (`ProjectileDatabaseModal.tsx`)**: Fullscreen/modal searchable catalog with multi-parameter filtering (by caliber matching current cartridge, specific caliber, manufacturer, or bullet category: Match/Target, Hunting, Monolithic, Handgun), sorting by grain weight or G1 BC, gyroscopic stability factor ($S_g$) preview with Don Miller ARL formula, and one-click loading into the workstation.
-- **Brand Filter & Quick DB Launcher in `ProjectileDeck.tsx`**: In-deck manufacturer dropdown filter and direct database button for streamlined bullet selection among 1,120+ options.
-### Fixed
-- **Workbench Left Panel & Deck Layout Overhaul**:
-  - Expanded `.app-main` left panel column from 490px to 505px in `App.css` and tightened `.deck-card` vertical padding (`10px 12px`, `gap: 7px`) to prevent cramped controls and horizontal overflows.
-  - Added sleek, semi-transparent custom scrollbars (`.left-panel::-webkit-scrollbar`, `.right-panel::-webkit-scrollbar`, `.modal-body::-webkit-scrollbar`) matching the dark slate theme.
-- **Elimination of Monolithic Button Rows in Deck Cards**:
-  - `PropellantDeck`: Removed cramped 5-button horizontal row (`[Viewer]`, `[Burn Chart]`, `[VMD Dispenser]`, `[Lab Match]`, `[Charge Solver]`) that truncated on the right margin (`[Charg...]`). Replaced with a clean, full-width `Propellant Manufacturer Filter` dropdown and dedicated `[Burn Chart]` button, keeping `[Charge Solver]` cleanly placed beside the Charge Weight slider.
-  - `ProjectileDeck`: Removed extraneous buttons from card header; labeled `Projectile Brand Filter` accurately. Replaced ambiguous `Standard Freebore Jump` toggle with a clear, professional `Rifling Leade Engagement` control with segmented buttons (`Freebore Jump (Standard)` vs `Touching / Jammed Lands (+150 bar)`) and live shot-start pressure diagnostics (`+150 bar (+2,175 psi)`).
-  - `CartridgeDeck`: Removed cramped `[Wildcat]` and `[Primer DB]` header buttons (now accessed directly from top navbar menus), and refined all input labels: `Case Length (Trim-To)`, `Cartridge Overall Length (COAL)`, `Gross Case Capacity (gr H₂O)`, `Max Allowable Pressure (MAP Limit)`, `Rifled Barrel Length`, and `Brass Primer Pocket`.
-- **Accurate & Non-Generic Desktop Terminology Across Navbar & Menus**:
-  - Replaced generic navbar buttons: updated `[Label]` to `[Ammo Can Label (QR)]` and added descriptive text label to `[Settings]`.
-  - Refined all dropdown menu items across `Calculators` and `Databases` menus to use precise ballistic terminology (e.g. `Incremental Charge Ladder Table`, `CBTO & Bullet Jump Geometry`, `Powder Dispenser & VMD Volumetric Measure`, `Dual Load Side-by-Side Comparison`, `Optimal Barrel Time (OBT) Shockwave Nodes`, `Powder Thermal Stability & Sensitivity Drift`, `Chronograph Truing & Ba Calibration Offset`, `Downrange Exterior Trajectory Table (Point-Mass)`, `Free Recoil Energy & Momentum Impulse`, `Barrel Cut-Down & Velocity Stepper`, `Case Water Volume (H₂O) Scale Calibration`, `Batch Production Cost & Handload Savings`, `Propellant Chemical Database (181 Powders)`, `Relative Powder Burn Rate Ranking Spectrum`, `Factory Projectile Catalog (1,120+ Bullets)`, `Primer Ignition Dynamics Database (109 Primers)`, `Propellant Performance Ranking Matrix`, `Published Manufacturer Load Data Matcher`, and `Custom Cartridge & Wildcat Designer`).
-- **Left Panel Vertical Truncation & Card Crushing**: Added `flex-shrink: 0` to `.deck-card` in `App.css`, preventing flexbox from squashing the bottom half of cards (Primer Ignition Dynamics, Seating Depth, Miller Stability HUD, Powder Temp, and Ba sliders) when window height is constrained. Ensured `.left-panel` vertical scrolling operates smoothly.
-- **Strict Zero Emoji Compliance**: Audited all components and replaced all raw emojis (star, warning, snowflake, arrow) with dedicated Lucide SVG icons and standardized text badges across decks, tables, and modals.
+- Native macOS, Windows, and Linux release workflow with Tauri Minisign updater artifacts and `SHA256SUMS.txt` checksums.
+- File associations for `.loadbench`, `.ldb`, `.wildcat`, `.wcs`, and `.vol` plus `RunEvent::Opened` file-open handling.
+- In-app `LicenseModal` and `UserManualModal`, `SaveLoadProjectModal`, `SafeChargeSolverModal`, `PrimerDatabaseModal` (109 primers), `PowderBurnChartModal`, `BulletJumpModal`, `PowderMeasureModal`, `RangeCardModal`, `AmmoCanLabelModal`, `BatchCostModal`, `CartridgeCompareModal`, `ThermalStabilityModal`, `BackupRestoreModal`, `SettingsModal`, `CartridgeSelectorModal` (385 cartridges), and `ProjectileDatabaseModal` (1,120 projectiles).
+- Local verification pipeline script (`scripts/verify.sh`).

@@ -5,6 +5,9 @@ import { ProjectileSpec } from '../../types/projectile';
 import { PropellantSpec } from '../../types/propellant';
 import { PrimerSpec, PrimerPocketSize } from '../../types/primer';
 import { SimulationResult } from '../../types/ballistics';
+import { PressureUnit } from '../../types/settings';
+import { exportLoadRecipeJSON } from '../../utils/fileParsers';
+import { formatPressure, formatVelocity, formatWeight } from '../../utils/formatters';
 
 interface SaveLoadProjectModalProps {
   isOpen: boolean;
@@ -22,6 +25,8 @@ interface SaveLoadProjectModalProps {
   isTouchingLands: boolean;
   baOffsetPct: number;
   simulationResult: SimulationResult;
+  isMetric?: boolean;
+  pressureUnit?: PressureUnit;
   defaultAuthor?: string;
   defaultLotPrefix?: string;
   defaultTargetRifle?: string;
@@ -43,6 +48,8 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
   isTouchingLands,
   baOffsetPct,
   simulationResult,
+  isMetric = false,
+  pressureUnit,
   defaultAuthor,
   defaultLotPrefix = 'LOT-',
   defaultTargetRifle,
@@ -73,8 +80,7 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
       setTargetFirearm(storedRifle);
       setLotNumber(`${prefix}${todayStr}-01`);
       setBatchSize(50);
-      // Auto-compute baseline CBTO and jump estimates
-      const estCbto = Number((cartridge.coal_in - (projectile.length_in * 0.42)).toFixed(3));
+      const estCbto = Number((cartridge.coal_in - projectile.length_in * 0.42).toFixed(3));
       setCbtoInches(String(estCbto));
       setJumpToLandsInches(isTouchingLands ? '0.000' : '0.020');
       setNotes('');
@@ -84,82 +90,32 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
 
   if (!isOpen) return null;
 
-  const buildPayload = () => {
-    const coal = cartridge.case_length_in + (projectile.length_in - seatingDepthInches);
-    const chargeGrams = Number((chargeGrains * 0.06479891).toFixed(4));
-    const grossCaseH2o = cartridge.overflow_capacity_gr_h2o;
-    const grossCaseCm3 = grossCaseH2o * 0.06479891;
-    const seatedBulletVolCm3 =
-      Math.PI * Math.pow((cartridge.bullet_diameter_in * 2.54) / 2, 2) * (seatingDepthInches * 2.54) * 0.95;
-    const netCaseCm3 = Math.max(0.1, grossCaseCm3 - seatedBulletVolCm3);
-    const powderBulkVolCm3 = chargeGrams / (propellant.bulk_density_g_cm3 || 0.92);
-    const fillRatioPct = Number(((powderBulkVolCm3 / netCaseCm3) * 100).toFixed(1));
-
-    return {
-      $schema: 'https://armstrader.store/schemas/loadbench-recipe-v1.json',
-      format: 'loadbench_recipe',
-      version: '1.0.0',
+  const buildJsonString = () => {
+    const parsedCbto = cbtoInches ? parseFloat(cbtoInches) : null;
+    const parsedJump = jumpToLandsInches ? parseFloat(jumpToLandsInches) : null;
+    return exportLoadRecipeJSON({
+      cartridge,
+      projectile,
+      propellant,
+      primer,
+      primerPocket,
+      chargeGrains,
+      barrelLengthInches,
+      barrelTwistInches,
+      seatingDepthInches,
+      shotStartPressureBar: projectile.shot_start_pressure_bar,
+      powderTemperatureF,
+      isTouchingLands,
+      baOffsetPct,
+      cbtoInches: parsedCbto !== null && Number.isFinite(parsedCbto) ? parsedCbto : null,
+      jumpToLandsInches: parsedJump !== null && Number.isFinite(parsedJump) ? parsedJump : null,
       metadata: {
         recipe_title: recipeTitle || `${cartridge.name} Load Recipe`,
-        author: author || 'Bench Ballistician',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        author: author || 'LoadBench User',
         lot_number: lotNumber || 'LOT-DEFAULT',
         batch_size: batchSize || 50,
         target_firearm: targetFirearm || null,
         notes: notes || '',
-      },
-      cartridge: {
-        id: cartridge.id,
-        name: cartridge.name,
-        standard: cartridge.standard,
-        case_length_in: cartridge.case_length_in,
-        bullet_diameter_in: cartridge.bullet_diameter_in,
-        overflow_capacity_gr_h2o: cartridge.overflow_capacity_gr_h2o,
-        max_pressure_psi: cartridge.max_pressure_psi,
-        max_pressure_bar: cartridge.max_pressure_bar,
-      },
-      projectile: {
-        id: projectile.id,
-        name: projectile.name,
-        manufacturer: projectile.manufacturer,
-        weight_grains: projectile.weight_grains,
-        length_in: projectile.length_in,
-        bc_g1: projectile.bc_g1,
-        bc_g7: projectile.bc_g7 || null,
-      },
-      propellant: {
-        id: propellant.id,
-        name: propellant.name,
-        manufacturer: propellant.manufacturer,
-        burn_rate_ba: propellant.burn_rate_ba,
-        heat_of_explosion_j_g: propellant.heat_of_explosion_j_g,
-        bulk_density_g_cm3: propellant.bulk_density_g_cm3,
-      },
-      primer: {
-        id: primer.id,
-        name: primer.name,
-        manufacturer: primer.manufacturer,
-        pocket_size: primerPocket,
-        category: primer.category,
-        is_magnum: primer.is_magnum,
-      },
-      charge: {
-        charge_grains: chargeGrains,
-        charge_grams: chargeGrams,
-        filling_ratio_pct: fillRatioPct,
-        compressed: fillRatioPct > 100,
-        temperature_f: powderTemperatureF,
-        ba_offset_pct: baOffsetPct,
-      },
-      dimensions: {
-        barrel_length_in: barrelLengthInches,
-        barrel_twist_in: barrelTwistInches,
-        seating_depth_in: seatingDepthInches,
-        coal_in: Number(coal.toFixed(3)),
-        cbto_in: cbtoInches ? parseFloat(cbtoInches) : null,
-        jump_to_lands_in: jumpToLandsInches ? parseFloat(jumpToLandsInches) : null,
-        is_touching_lands: isTouchingLands,
       },
       performance: {
         muzzle_velocity_fps: Math.round(simulationResult.muzzle_velocity_fps),
@@ -167,15 +123,16 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
         max_pressure_psi: Math.round(simulationResult.max_pressure_psi),
         max_pressure_bar: Number(simulationResult.max_pressure_bar.toFixed(1)),
         muzzle_energy_ft_lbs: Math.round(simulationResult.muzzle_energy_ft_lbs),
-        propellant_burned_pct: Number(simulationResult.propellant_burnt_pct.toFixed(1)),
+        propellant_burnt_pct: Number(simulationResult.propellant_burnt_pct.toFixed(1)),
+        loading_density_pct: simulationResult.loading_density_pct,
         barrel_time_ms: Number(simulationResult.barrel_time_ms.toFixed(4)),
+        pressure_status: simulationResult.pressure_status,
       },
-    };
+    });
   };
 
   const handleDownload = () => {
-    const payload = buildPayload();
-    const jsonStr = JSON.stringify(payload, null, 2);
+    const jsonStr = buildJsonString();
     const blob = new Blob([jsonStr], { type: 'application/vnd.loadbench.recipe+json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -186,9 +143,8 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    // Save author name preference if altered
     if (author && typeof localStorage !== 'undefined') {
       localStorage.setItem('loadbench_author_name', author);
     }
@@ -196,42 +152,36 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
   };
 
   const handleCopy = () => {
-    const payload = buildPayload();
-    navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const jsonStr = buildJsonString();
+    navigator.clipboard
+      .writeText(jsonStr)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal-content"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '640px', width: '95vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
-      >
-        {/* Header */}
+      <div className="modal-content modal-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Save size={16} color="var(--accent-cyan)" />
-            <span style={{ fontSize: '13px', fontWeight: 700 }}>
-              Save Load Recipe (.loadbench / .ldb)
-            </span>
+          <div className="modal-title">
+            <Save size={16} className="accent-icon" />
+            <span>Save Load Recipe (.loadbench / .ldb)</span>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close save recipe dialog">
             <X size={16} />
           </button>
         </div>
 
-        {/* Body */}
-        <div style={{ padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-            Export this complete handloading project to a standalone file. Fully compatible with{' '}
-            <strong>ArmoryVault Desktop &amp; Tauri</strong> ammo inventory ingestion, and printable on benchrest range cards.
-          </div>
+        <div className="modal-body">
+          <p className="modal-lead">
+            Save the complete handload recipe with full cartridge, projectile, propellant, primer, and simulation telemetry for lossless reloading.
+          </p>
 
-          {/* Section 1: Recipe Identity */}
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '10px' }}>
-            <div>
+          <div className="form-grid-2-1">
+            <div className="input-field">
               <label className="input-label">Recipe Title</label>
               <input
                 type="text"
@@ -240,7 +190,7 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
                 onChange={(e) => setRecipeTitle(e.target.value)}
               />
             </div>
-            <div>
+            <div className="input-field">
               <label className="input-label">File Format</label>
               <select
                 className="input-control"
@@ -248,34 +198,33 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
                 onChange={(e) => setFileExt(e.target.value as '.loadbench' | '.ldb')}
               >
                 <option value=".loadbench">.loadbench (Standard)</option>
-                <option value=".ldb">.ldb (Compact)</option>
+                <option value=".ldb">.ldb (Short Extension)</option>
               </select>
             </div>
           </div>
 
-          {/* Section 2: Author, Lot & Batch */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 0.8fr', gap: '10px' }}>
-            <div>
-              <label className="input-label">Author / Ballistician</label>
+          <div className="form-grid-3">
+            <div className="input-field">
+              <label className="input-label">Author / Reloader</label>
               <input
                 type="text"
                 className="input-control"
-                placeholder="e.g. Daniel C."
+                placeholder="e.g. A. Smith"
                 value={author}
                 onChange={(e) => setAuthor(e.target.value)}
               />
             </div>
-            <div>
+            <div className="input-field">
               <label className="input-label">Production Lot #</label>
               <input
                 type="text"
                 className="input-control"
-                placeholder="e.g. LOT-20260918-01"
+                placeholder="e.g. LOT-20261128-01"
                 value={lotNumber}
                 onChange={(e) => setLotNumber(e.target.value)}
               />
             </div>
-            <div>
+            <div className="input-field">
               <label className="input-label">Batch Size</label>
               <input
                 type="number"
@@ -288,19 +237,18 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
             </div>
           </div>
 
-          {/* Section 3: Rifle & Seating Geometry */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: '10px' }}>
-            <div>
-              <label className="input-label">Target Firearm / Rifle</label>
+          <div className="form-grid-3">
+            <div className="input-field">
+              <label className="input-label">Target Firearm</label>
               <input
                 type="text"
                 className="input-control"
-                placeholder="e.g. Tikka T3x Tac A1"
+                placeholder="e.g. Bolt Rifle 24in"
                 value={targetFirearm}
                 onChange={(e) => setTargetFirearm(e.target.value)}
               />
             </div>
-            <div>
+            <div className="input-field">
               <label className="input-label">CBTO (in)</label>
               <input
                 type="number"
@@ -311,7 +259,7 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
                 onChange={(e) => setCbtoInches(e.target.value)}
               />
             </div>
-            <div>
+            <div className="input-field">
               <label className="input-label">Jump to Lands (in)</label>
               <input
                 type="number"
@@ -324,96 +272,54 @@ export const SaveLoadProjectModal: React.FC<SaveLoadProjectModalProps> = ({
             </div>
           </div>
 
-          {/* Section 4: Ballistics Summary Card */}
-          <div
-            style={{
-              backgroundColor: 'var(--bg-secondary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '6px',
-              padding: '10px 12px',
-              fontSize: '11px',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '8px',
-            }}
-          >
+          <div className="summary-strip-4">
             <div>
-              <span style={{ color: 'var(--text-muted)' }}>Muzzle Velocity:</span>
-              <div style={{ fontWeight: 700, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
-                {Math.round(simulationResult.muzzle_velocity_fps)} fps
+              <span className="summary-label">Muzzle Velocity</span>
+              <div className="summary-value accent-text">
+                {formatVelocity(simulationResult.muzzle_velocity_fps, isMetric)}
               </div>
             </div>
             <div>
-              <span style={{ color: 'var(--text-muted)' }}>Chamber Pressure:</span>
-              <div style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                {Math.round(simulationResult.max_pressure_psi)} psi
+              <span className="summary-label">Peak Pressure</span>
+              <div className="summary-value">
+                {formatPressure(simulationResult.max_pressure_bar, isMetric, pressureUnit)}
               </div>
             </div>
             <div>
-              <span style={{ color: 'var(--text-muted)' }}>Charge / Powder:</span>
-              <div style={{ fontWeight: 600 }}>
-                {chargeGrains} gr {propellant.name}
+              <span className="summary-label">Charge / Powder</span>
+              <div className="summary-value-text">
+                {formatWeight(chargeGrains, 1, isMetric)} {propellant.name}
               </div>
             </div>
             <div>
-              <span style={{ color: 'var(--text-muted)' }}>Primer:</span>
-              <div style={{ fontWeight: 600 }}>
-                {primer.name}
-              </div>
+              <span className="summary-label">Primer</span>
+              <div className="summary-value-text">{primer.name}</div>
             </div>
           </div>
 
-          {/* Section 5: Engineering & Range Notes */}
-          <div>
-            <label className="input-label">Engineering &amp; Range Notes</label>
+          <div className="input-field">
+            <label className="input-label">Notes</label>
             <textarea
-              className="input-control"
+              className="input-control textarea-vertical"
               rows={3}
-              style={{ resize: 'vertical', fontSize: '11px' }}
-              placeholder="e.g. Virgin Alpha brass, 0.002 neck tension, tested at 65°F elevation 1200ft, SD 4.2 fps across 10 rounds..."
+              placeholder="Brass lot, neck tension, range conditions, chronograph SD/ES..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
         </div>
 
-        {/* Footer */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px 16px',
-            borderTop: '1px solid var(--border-color)',
-            backgroundColor: 'var(--bg-tertiary)',
-          }}
-        >
-          <button
-            onClick={handleCopy}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: copied ? 'var(--accent-green)' : 'var(--text-muted)',
-              fontSize: '11px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-            }}
-          >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
-            <span>{copied ? 'Copied JSON to Clipboard!' : 'Copy JSON'}</span>
+        <div className="modal-footer modal-footer-between">
+          <button type="button" onClick={handleCopy} className="btn btn-secondary">
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copied ? 'Copied JSON' : 'Copy JSON'}</span>
           </button>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={onClose} className="btn-action" style={{ padding: '6px 14px', fontSize: '11px', cursor: 'pointer' }}>
+          <div className="flex-row-gap-8">
+            <button type="button" onClick={onClose} className="btn btn-secondary">
               Cancel
             </button>
-            <button
-              onClick={handleDownload}
-              className="btn-primary"
-              style={{ padding: '6px 16px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
-            >
+            <button type="button" onClick={handleDownload} className="btn btn-primary">
               <Download size={13} />
               <span>Download {fileExt}</span>
             </button>

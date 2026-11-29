@@ -2,51 +2,51 @@
 
 ## Supported Versions
 
-LoadBench Studio is actively maintained. Security updates, cryptographic patches, and critical hotfixes are provided for the following versions:
-
 | Version | Supported | Notes |
 | :--- | :--- | :--- |
-| **1.0.x** | :white_check_mark: Yes | Current production release |
-| **< 1.0.0** | :x: No | Beta / Pre-release builds (unsupported) |
-
----
+| 1.2.x | Yes | Current release line |
+| < 1.2.0 | No | Unsupported |
 
 ## Reporting a Vulnerability
 
-We take the security, numeric stability, and thermodynamic algorithmic integrity of LoadBench Studio seriously. If you discover a potential security vulnerability, memory corruption bug, or numerical solver integrity issue, please disclose it responsibly.
+Please report security issues, file-parsing bugs, or numerical safety defects privately rather than in public issues:
 
-### How to Report
+1. Open the repository **Security** tab at `https://github.com/cook0001/loadbench-source/security/advisories/new`.
+2. Include the affected version, OS/architecture, minimal reproduction steps or sample input file, and expected vs. observed behavior.
 
-1. **GitHub Private Vulnerability Reporting (Preferred)**:
-   - Navigate to the **Security** tab of the repository.
-   - Click **Report a vulnerability** to open a confidential advisory draft.
-   - This ensures the issue is reviewed in private before public disclosure.
+Target response windows: acknowledgment within 48 hours, triage within 5 business days, and a coordinated release via GitHub Releases once fixed.
 
-2. **Responsible Disclosure Guidelines**:
-   - **Do NOT** open a public issue or discussion thread disclosing the vulnerability details.
-   - Provide a detailed description including:
-     - The type of vulnerability (e.g., buffer overflow, file path traversal during recipe import/export, parser vulnerability).
-     - The affected platform(s) (macOS Universal, Windows x64, Linux amd64).
-     - Step-by-step reproduction instructions or a minimal reproducible recipe.
-     - Expected vs actual behavior.
+## Security and Privacy Architecture
 
-### Response & Remediation Timelines
+- Local-first execution: all ballistics calculations, custom catalogs, preferences, and saved recipes stay strictly on the local machine. LoadBench sends no telemetry, analytics, or user load data over the network, and bundles no third-party web fonts or remote scripts.
+- Optional signed updates: desktop builds check `https://github.com/cook0001/loadbench-source/releases/latest/download/latest.json` using Minisign signature verification (`tauri-plugin-updater`). Updates are never forced; installation and restart occur only when initiated by the user.
+- Release signing and verification:
+  - macOS universal `.app` bundles and `.dmg` installers are signed with an Apple Developer ID Application certificate under Hardened Runtime, and notarized/stapled when Apple notarization credentials are configured.
+  - Linux release builds embed a GPG signature inside `.AppImage` and `.rpm` packages, publish detached ASCII-armored GPG signatures (`.asc`) for `.AppImage`, `.deb`, and `.rpm` artifacts, publish `loadbench-signing-key.asc`, and publish a GPG-signed `SHA256SUMS.txt` manifest (`SHA256SUMS.txt.asc`).
+- Desktop sandboxing: Tauri v2 capabilities (`src-tauri/capabilities/default.json`) follow least privilege, `tauri.conf.json` enforces an explicit Content Security Policy, external links are scoped via `opener:allow-open-url`, and OS-opened files enforce extension allowlists and a 2 MB size limit.
+- Input safety: imported recipe and CSV files are parsed without silent fallback corruption, and printable HTML reports escape all user-supplied text.
 
-- **Initial Acknowledgment**: Within **48 hours** of report receipt.
-- **Triage & Impact Assessment**: Within **5 business days**.
-- **Remediation & Patch Release**: A hotfix release will be built via the automated CI pipeline accompanied by a coordinated security advisory.
+## Verifying Release Artifacts
 
----
+macOS:
 
-## Scope & Security Architecture
+```bash
+codesign --verify --deep --strict --verbose=2 /Applications/LoadBench.app
+xcrun stapler validate /Applications/LoadBench.app
+```
 
-LoadBench Studio operates strictly as an offline, zero-telemetry desktop application. The following areas are strictly protected:
+Linux (after importing the maintainer's GPG public key):
 
-- **Thermodynamic & Ballistic Solver Safety**: Numerical stability and bounds checking of the 4th-order Runge-Kutta (RK4) numerical ODE solver, Noble-Abel equation of state, and Vieille combustion burn rates to prevent calculation overflows or hangs.
-- **Interchange & File Parsing**: Strict schema validation for `.loadbench` (`.ldb`), Wildcat Studio `.wildcat` / `.wcs` files, and universal volume interchanges to prevent injection or directory traversal.
-- **Zero-Cloud Architecture**: All custom load records, chronograph telemetry, firearm chamber dimensions, and proprietary powder calibration data remain exclusively on the local client filesystem.
-- **Binary Integrity**: Built with Rust Tauri 2 in cleanroom environments with dead-code elimination, symbol stripping, and strict compiler warnings.
+```bash
+gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
+sha256sum -c --ignore-missing SHA256SUMS.txt
 
----
+# Detached package signature (.AppImage, .deb, or .rpm)
+gpg --verify LoadBench_1.2.0_amd64.deb.asc LoadBench_1.2.0_amd64.deb
 
-*Copyright © 2026 LoadBench Studio. All rights reserved.*
+# Embedded RPM header signature
+rpm --checksig LoadBench-1.2.0-1.x86_64.rpm
+
+# Embedded AppImage signature
+./LoadBench_1.2.0_amd64.AppImage --appimage-signature
+```

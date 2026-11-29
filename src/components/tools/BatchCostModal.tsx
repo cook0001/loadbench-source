@@ -350,7 +350,7 @@ export const BatchCostModal: React.FC<BatchCostModalProps> = ({
                         fontWeight: 600,
                         borderRadius: '4px',
                         border: batchSize === qty ? '1px solid var(--accent-cyan)' : '1px solid var(--border-color)',
-                        backgroundColor: batchSize === qty ? 'rgba(0, 210, 255, 0.15)' : 'transparent',
+                        backgroundColor: batchSize === qty ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
                         color: batchSize === qty ? 'var(--accent-cyan)' : 'var(--text-secondary)',
                         cursor: 'pointer',
                       }}
@@ -452,8 +452,8 @@ export const BatchCostModal: React.FC<BatchCostModalProps> = ({
             </div>
             <div style={{ height: '8px', borderRadius: '4px', display: 'flex', overflow: 'hidden', backgroundColor: 'var(--bg-primary)' }}>
               <div style={{ width: `${(costs.powderCostPerRound / costs.totalHandloadPerRound) * 100}%`, backgroundColor: '#ff9800' }} title="Powder" />
-              <div style={{ width: `${(costs.primerCostPerRound / costs.totalHandloadPerRound) * 100}%`, backgroundColor: '#00d2ff' }} title="Primer" />
-              <div style={{ width: `${(costs.bulletCostPerRound / costs.totalHandloadPerRound) * 100}%`, backgroundColor: '#00e676' }} title="Bullet" />
+              <div style={{ width: `${(costs.primerCostPerRound / costs.totalHandloadPerRound) * 100}%`, backgroundColor: 'var(--accent-primary)' }} title="Primer" />
+              <div style={{ width: `${(costs.bulletCostPerRound / costs.totalHandloadPerRound) * 100}%`, backgroundColor: 'var(--status-safe)' }} title="Bullet" />
               <div style={{ width: `${(costs.brassCostPerRound / costs.totalHandloadPerRound) * 100}%`, backgroundColor: '#ffd700' }} title="Brass" />
             </div>
           </div>

@@ -1,13 +1,7 @@
-/**
- * Fired Case Water Weight Calibration Engine.
- * Calculates exact physical chamber capacity from dry vs. water-filled case measurements,
- * accounting for water thermal expansion.
- */
-
 export interface CaseWaterInput {
   dryWeightGrains: number;
   waterFilledWeightGrains: number;
-  waterTemperatureF?: number; // default 68°F (20°C)
+  waterTemperatureF?: number;
   nominalCapacityGrainsH2O?: number;
 }
 
@@ -20,6 +14,10 @@ export interface CaseWaterResult {
   densityCorrectionFactor: number;
 }
 
+/**
+ * Computes temperature-compensated case water capacity using Kell (1975) water density
+ * normalized to the 20C (68F) reference density (0.998203 g/cm^3).
+ */
 export function calculateFiredCaseWaterCapacity(input: CaseWaterInput): CaseWaterResult {
   const {
     dryWeightGrains,
@@ -29,26 +27,30 @@ export function calculateFiredCaseWaterCapacity(input: CaseWaterInput): CaseWate
   } = input;
 
   const rawWaterWeight = Math.max(0, waterFilledWeightGrains - dryWeightGrains);
+  const t = Math.min(95, Math.max(0, (waterTemperatureF - 32) * (5 / 9)));
 
-  // Water density temperature compensation (referenced to 4°C peak density of 1.0000 g/cm³)
-  // At 68°F (20°C), density is 0.9982 g/cm³
-  const tempC = (waterTemperatureF - 32) * (5 / 9);
-  // Empirical water density polynomial (Kell, 1975)
-  const rhoWater = (999.83952 + 16.945176 * tempC - 7.9870401e-3 * Math.pow(tempC, 2)) /
-                   (1000 * (1 + 1.687985e-2 * tempC)); // g/cm³
+  const rhoWaterKgM3 =
+    (999.83952 +
+      16.945176 * t -
+      7.9870401e-3 * t * t -
+      46.170461e-6 * t * t * t +
+      105.56302e-9 * Math.pow(t, 4) -
+      280.54253e-12 * Math.pow(t, 5)) /
+    (1 + 16.87985e-3 * t);
+  const rhoWaterGCm3 = rhoWaterKgM3 / 1000;
 
-  const refDensity = 0.998203; // g/cm³ at 20°C
-  const densityFactor = refDensity / Math.max(0.95, rhoWater);
+  const refDensity = 0.998203;
+  const densityFactor = refDensity / Math.max(0.95, rhoWaterGCm3);
 
   const overflowCapacityGrainsH2O = Number((rawWaterWeight * densityFactor).toFixed(2));
-  const overflowCapacityCm3 = Number((overflowCapacityGrainsH2O * 0.06479891).toFixed(3));
+  const overflowCapacityCm3 = Number(((overflowCapacityGrainsH2O * 0.06479891) / refDensity).toFixed(3));
 
-  const deltaGrains = nominalCapacityGrainsH2O > 0 
-    ? Number((overflowCapacityGrainsH2O - nominalCapacityGrainsH2O).toFixed(2)) 
-    : 0;
-  const deltaPct = nominalCapacityGrainsH2O > 0 
-    ? Number(((deltaGrains / nominalCapacityGrainsH2O) * 100).toFixed(1)) 
-    : 0;
+  const deltaGrains =
+    nominalCapacityGrainsH2O > 0
+      ? Number((overflowCapacityGrainsH2O - nominalCapacityGrainsH2O).toFixed(2))
+      : 0;
+  const deltaPct =
+    nominalCapacityGrainsH2O > 0 ? Number(((deltaGrains / nominalCapacityGrainsH2O) * 100).toFixed(1)) : 0;
 
   return {
     overflowCapacityGrainsH2O,

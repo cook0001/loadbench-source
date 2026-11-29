@@ -1,39 +1,45 @@
 :root {
-  --bg-primary: #0b0f17;
-  --bg-secondary: #111827;
-  --bg-tertiary: #1a2234;
-  --bg-card: #151d2e;
-  --bg-card-hover: #1c263c;
-  --border-color: #26334d;
-  --border-focus: #38bdf8;
-  
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --bg-primary: #111317;
+  --bg-secondary: #16191f;
+  --bg-tertiary: #1c2028;
+  --bg-card: #181c23;
+  --bg-card-hover: #212630;
+  --border-color: #2b313d;
+  --border-focus: #3b82f6;
 
-  --accent-cyan: #06b6d4;
-  --accent-blue: #3b82f6;
-  --accent-indigo: #6366f1;
-  --accent-green: #10b981;
-  --accent-amber: #f59e0b;
-  --accent-orange: #f97316;
-  --accent-red: #ef4444;
-  --accent-gold: #eab308;
+  --text-primary: #e6edf3;
+  --text-secondary: #9ba3b0;
+  --text-muted: #768091;
 
-  --status-safe: #10b981;
-  --status-safe-bg: rgba(16, 185, 129, 0.12);
-  --status-safe-border: rgba(16, 185, 129, 0.35);
+  /* Single primary accent; legacy token aliases map here for visual consistency across tool modals */
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #2563eb;
+  --accent-primary-subtle: rgba(59, 130, 246, 0.14);
+  --accent-primary-border: rgba(59, 130, 246, 0.42);
 
-  --status-caution: #f59e0b;
-  --status-caution-bg: rgba(245, 158, 11, 0.12);
-  --status-caution-border: rgba(245, 158, 11, 0.35);
+  --accent-cyan: var(--accent-primary);
+  --accent-blue: var(--accent-primary);
+  --accent-indigo: var(--accent-primary);
+  --accent-gold: #d49a3a;
+  --accent-amber: #d49a3a;
+  --accent-orange: #d49a3a;
+  --accent-green: #22a06b;
+  --accent-red: #dc4c4c;
 
-  --status-danger: #ef4444;
-  --status-danger-bg: rgba(239, 68, 68, 0.15);
-  --status-danger-border: rgba(239, 68, 68, 0.4);
+  --status-safe: #22a06b;
+  --status-safe-bg: rgba(34, 160, 107, 0.12);
+  --status-safe-border: rgba(34, 160, 107, 0.35);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --status-caution: #d49a3a;
+  --status-caution-bg: rgba(212, 154, 58, 0.12);
+  --status-caution-border: rgba(212, 154, 58, 0.35);
+
+  --status-danger: #dc4c4c;
+  --status-danger-bg: rgba(220, 76, 76, 0.14);
+  --status-danger-border: rgba(220, 76, 76, 0.4);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 }
 
 *, *::before, *::after {
@@ -61,7 +67,6 @@ input, select, button, textarea {
   box-sizing: border-box;
 }
 
-/* Remove default number input spinner arrows */
 input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button {
   -webkit-appearance: none;
@@ -77,21 +82,24 @@ button {
   cursor: pointer;
 }
 
-/* Custom Scrollbars */
+a {
+  color: var(--accent-primary);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-primary);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-color);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: rgba(255, 255, 255, 0.28);
 }

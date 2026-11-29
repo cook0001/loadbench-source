@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect x="24" y="24" width="464" height="464" rx="96" fill="#16191f" stroke="#2b313d" stroke-width="14"/>
+  <!-- Geometric bottleneck cartridge with solid rim + extractor groove -->
+  <path d="M 88 210 L 114 210 L 114 232 L 132 232 L 132 204 L 266 204 L 308 228 L 352 228 C 396 228 424 242 436 256 C 424 270 396 284 352 284 L 308 284 L 266 308 L 132 308 L 132 280 L 114 280 L 114 302 L 88 302 Z" fill="#c9b489"/>
+  <!-- Chamber cutaway -->
+  <path d="M 156 228 L 258 228 L 294 248 L 294 264 L 258 284 L 156 284 Z" fill="#16191f"/>
+  <!-- Clean knockout behind pressure curve where it crosses the brass -->
+  <path d="M 116 364 L 178 364 C 204 364 216 340 230 250 C 240 184 252 138 264 138 C 276 138 286 196 300 264 C 314 328 338 358 396 364" fill="none" stroke="#16191f" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Single-accent pressure curve -->
+  <path d="M 116 364 L 178 364 C 204 364 216 340 230 250 C 240 184 252 138 264 138 C 276 138 286 196 300 264 C 314 328 338 358 396 364" fill="none" stroke="#3b82f6" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

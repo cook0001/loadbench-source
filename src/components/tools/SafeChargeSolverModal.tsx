@@ -18,6 +18,7 @@ import { CartridgeSpec } from '../../types/cartridge';
 import { ProjectileSpec } from '../../types/projectile';
 import { PropellantSpec } from '../../types/propellant';
 import { PrimerSpec } from '../../types/primer';
+import { PressureUnit, SolverOptions } from '../../types/settings';
 import { BallisticsInput } from '../../utils/ballisticsEngine';
 import {
   computeSafeChargeEnvelope,
@@ -41,8 +42,10 @@ interface SafeChargeSolverModalProps {
   powderTemperatureF?: number;
   isTouchingLands?: boolean;
   baOffsetPct?: number;
+  solverOptions?: SolverOptions;
   onApplyCharge: (chargeGrains: number) => void;
   isMetric: boolean;
+  pressureUnit?: PressureUnit;
 }
 
 type SolverTab = 'envelope' | 'target_solver' | 'ladder';
@@ -61,8 +64,10 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
   powderTemperatureF = 70,
   isTouchingLands = false,
   baOffsetPct = 0,
+  solverOptions,
   onApplyCharge,
   isMetric,
+  pressureUnit,
 }) => {
   const [activeTab, setActiveTab] = useState<SolverTab>('envelope');
   const [targetMode, setTargetMode] = useState<TargetMode>('velocity');
@@ -86,7 +91,8 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
     primer,
     powderTemperatureF,
     isTouchingLands,
-  }), [cartridge, projectile, propellant, currentChargeGrains, barrelLengthInches, seatingDepthInches, baOffsetPct, primer, powderTemperatureF, isTouchingLands]);
+    solverOptions,
+  }), [cartridge, projectile, propellant, currentChargeGrains, barrelLengthInches, seatingDepthInches, baOffsetPct, primer, powderTemperatureF, isTouchingLands, solverOptions]);
 
   // Compute Safe Charge Envelope
   const envelope = useMemo(() => {
@@ -135,8 +141,8 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                     fontSize: '10px',
                     fontWeight: 700,
                     color: 'var(--accent-cyan)',
-                    backgroundColor: 'rgba(6, 182, 212, 0.15)',
-                    border: '1px solid rgba(6, 182, 212, 0.35)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                    border: '1px solid rgba(59, 130, 246, 0.35)',
                     padding: '1px 6px',
                     borderRadius: '4px',
                   }}
@@ -199,10 +205,10 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                 fontFamily: 'var(--font-mono)',
                 fontWeight: 700,
                 color: 'var(--accent-cyan)',
-                backgroundColor: 'rgba(6, 182, 212, 0.12)',
+                backgroundColor: 'rgba(59, 130, 246, 0.12)',
                 padding: '2px 8px',
                 borderRadius: '4px',
-                border: '1px solid rgba(6, 182, 212, 0.25)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
               }}
             >
               {currentChargeGrains.toFixed(1)} gr
@@ -604,7 +610,7 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                           }}
                         >
                           <td style={{ textAlign: 'left', fontWeight: isSweet ? 700 : 500, color: isSweet ? 'var(--status-safe)' : 'inherit' }}>
-                            Node {n.nodeNumber} {isSweet ? '★ (Sweet Spot)' : ''}
+                            Node {n.nodeNumber} {isSweet ? '(Sweet Spot)' : ''}
                           </td>
                           <td>{n.targetTimeMs.toFixed(4)} ms</td>
                           <td style={{ fontWeight: 700, color: isSweet ? 'var(--status-safe)' : 'var(--accent-cyan)' }}>
@@ -612,7 +618,7 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                           </td>
                           <td>{formatVelocity(n.muzzleVelocityFps, isMetric)}</td>
                           <td style={{ color: n.status === 'danger' ? 'var(--status-danger)' : undefined }}>
-                            {formatPressure(n.maxPressureBar, isMetric)} ({n.pressureMarginPct.toFixed(0)}%)
+                            {formatPressure(n.maxPressureBar, isMetric, pressureUnit)} ({n.pressureMarginPct.toFixed(0)}%)
                           </td>
                           <td>{n.fillRatioPct.toFixed(1)}%</td>
                           <td>
@@ -813,7 +819,7 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                       ? 'var(--status-danger-border)'
                       : targetSolvedPoint.result.pressure_status === 'caution'
                       ? 'var(--status-caution-border)'
-                      : 'rgba(6, 182, 212, 0.4)'
+                      : 'rgba(59, 130, 246, 0.4)'
                   }`,
                   borderRadius: '6px',
                   padding: '16px',
@@ -959,7 +965,7 @@ export const SafeChargeSolverModal: React.FC<SafeChargeSolverModalProps> = ({
                         style={{
                           cursor: 'pointer',
                           backgroundColor: isCurrent
-                            ? 'rgba(6, 182, 212, 0.14)'
+                            ? 'rgba(59, 130, 246, 0.14)'
                             : isSweet
                             ? 'rgba(16, 185, 129, 0.08)'
                             : undefined,

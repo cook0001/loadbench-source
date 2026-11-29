@@ -4,6 +4,7 @@ import { CartridgeSpec } from '../../types/cartridge';
 import { ProjectileSpec } from '../../types/projectile';
 import { PropellantSpec } from '../../types/propellant';
 import { PrimerSpec } from '../../types/primer';
+import { SolverOptions } from '../../types/settings';
 import { generateBarrelLengthSteps, BarrelLengthStep } from '../../utils/barrelLengthStepper';
 
 interface BarrelLengthModalProps {
@@ -19,6 +20,7 @@ interface BarrelLengthModalProps {
   powderTemperatureF?: number;
   isTouchingLands?: boolean;
   baOffsetPct?: number;
+  solverOptions?: SolverOptions;
   onApplyBarrelLength: (lengthInches: number) => void;
   isMetric: boolean;
 }
@@ -36,6 +38,7 @@ export const BarrelLengthModal: React.FC<BarrelLengthModalProps> = ({
   powderTemperatureF = 70,
   isTouchingLands = false,
   baOffsetPct = 0,
+  solverOptions,
   onApplyBarrelLength,
   isMetric,
 }) => {
@@ -50,9 +53,10 @@ export const BarrelLengthModal: React.FC<BarrelLengthModalProps> = ({
       primer,
       powderTemperatureF,
       isTouchingLands,
-      baOffsetPct
+      baOffsetPct,
+      solverOptions
     );
-  }, [cartridge, projectile, propellant, chargeGrains, currentBarrelLengthInches, seatingDepthInches, primer, powderTemperatureF, isTouchingLands, baOffsetPct]);
+  }, [cartridge, projectile, propellant, chargeGrains, currentBarrelLengthInches, seatingDepthInches, primer, powderTemperatureF, isTouchingLands, baOffsetPct, solverOptions]);
 
   if (!isOpen) return null;
 
@@ -122,7 +126,7 @@ export const BarrelLengthModal: React.FC<BarrelLengthModalProps> = ({
                     <tr
                       key={step.lengthInches}
                       style={{
-                        backgroundColor: step.isBaseline ? 'rgba(6, 182, 212, 0.10)' : 'transparent',
+                        backgroundColor: step.isBaseline ? 'rgba(59, 130, 246, 0.10)' : 'transparent',
                         borderBottom: '1px solid var(--border-color)',
                       }}
                     >

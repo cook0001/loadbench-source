@@ -9,20 +9,23 @@ on:
       - main
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   frontend-qc:
-    name: Frontend TypeScript & Vite QC
+    name: Frontend Typecheck, Tests & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -30,25 +33,28 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript Typecheck Verification
+      - name: TypeScript typecheck
         run: npm run typecheck
 
-      - name: Production Bundle & Build Verification
+      - name: Frontend & physics unit tests
+        run: npm test
+
+      - name: Production bundle build
         run: npm run build
 
   rust-qc:
-    name: Rust Backend & Ballistics QC
+    name: Rust Format, Clippy & Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
 
-      - name: Rust Cache
+      - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
@@ -63,11 +69,14 @@ jobs:
             patchelf \
             libssl-dev
 
-      - name: Cargo Check
+      - name: Cargo format check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      - name: Cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
 
-      - name: Cargo Clippy Linter
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - name: Cargo clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      - name: Ballistics Unit Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --verbose
+      - name: Cargo unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml

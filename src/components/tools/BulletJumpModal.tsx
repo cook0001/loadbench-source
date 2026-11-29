@@ -50,6 +50,7 @@ export const BulletJumpModal: React.FC<BulletJumpModalProps> = ({
       bulletLengthInches: projectile.length_in,
       bulletDiameterInches: cartridge.bullet_diameter_in,
       seatingDepthInches: activeSeatingDepth,
+      defaultSeatingDepthInches: projectile.default_seating_depth_in,
       comparatorInsertDiameterInches: selectedInsertDia,
       measuredCbtoTouchingLandsInches: measuredLandsCbto,
       roundCountFired: roundCount,
@@ -167,8 +168,8 @@ export const BulletJumpModal: React.FC<BulletJumpModalProps> = ({
           {/* Jump Advisory Banner */}
           <div style={{
             padding: '10px 14px',
-            backgroundColor: cbtoResult.jumpStatus === 'jammed' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(6, 182, 212, 0.08)',
-            border: `1px solid ${cbtoResult.jumpStatus === 'jammed' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(6, 182, 212, 0.25)'}`,
+            backgroundColor: cbtoResult.jumpStatus === 'jammed' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(59, 130, 246, 0.08)',
+            border: `1px solid ${cbtoResult.jumpStatus === 'jammed' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(59, 130, 246, 0.25)'}`,
             borderRadius: '6px',
             display: 'flex',
             alignItems: 'center',
