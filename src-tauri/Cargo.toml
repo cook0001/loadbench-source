@@ -4,6 +4,7 @@ version = "1.2.0"
 description = "Desktop interior ballistics simulation and load analysis workbench"
 authors = ["Daniel Cook"]
 license = "BSD-3-Clause"
+homepage = "https://2a.patchcraft.dev/#loadbench"
 repository = "https://github.com/cook0001/loadbench-source"
 edition = "2021"
 

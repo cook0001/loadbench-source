@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.2.0",
   "description": "Desktop interior ballistics simulation, propellant combustion, and chamber pressure workbench",
+  "homepage": "https://2a.patchcraft.dev/#loadbench",
   "license": "BSD-3-Clause",
   "type": "module",
   "scripts": {

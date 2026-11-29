@@ -9,8 +9,10 @@ import { SimulationResult } from '../../types/ballistics';
 
 export type EcosystemTab = 'handload' | 'wildcat' | 'github';
 
+const SUITE_URL = 'https://2a.patchcraft.dev/#loadbench';
 const GITHUB_REPO_URL = 'https://github.com/cook0001/loadbench-source';
-const WILDCAT_REPO_URL = 'https://github.com/cook0001/wildcat-studio';
+const WILDCAT_URL = 'https://2a.patchcraft.dev/#wildcat-studio';
+const ARMORYVAULT_URL = 'https://2a.patchcraft.dev/#armoryvault';
 
 interface EcosystemModalProps {
   isOpen: boolean;
@@ -294,17 +296,25 @@ export const EcosystemModal: React.FC<EcosystemModalProps> = ({
           {activeTab === 'github' && (
             <div className="empty-center-panel">
               <ExternalLink size={28} className="accent-icon" />
-              <h4 className="report-heading">LoadBench on GitHub</h4>
+              <h4 className="report-heading">LoadBench &amp; Companion Tools</h4>
               <p className="modal-lead">
-                Source code, issue tracking, release installers, and checksum verification files are published on GitHub under the BSD-3-Clause license.
+                Documentation, signed installers, and companion tools (ArmoryVault and Wildcat Studio) are published at 2a.patchcraft.dev and on GitHub under the BSD-3-Clause license.
               </p>
               <div className="flex-row-gap-8">
-                <button type="button" onClick={() => openExternal(GITHUB_REPO_URL)} className="btn btn-primary">
-                  <span>LoadBench Repository</span>
+                <button type="button" onClick={() => openExternal(SUITE_URL)} className="btn btn-primary">
+                  <span>2a.patchcraft.dev</span>
                   <ExternalLink size={12} />
                 </button>
-                <button type="button" onClick={() => openExternal(WILDCAT_REPO_URL)} className="btn btn-secondary">
+                <button type="button" onClick={() => openExternal(GITHUB_REPO_URL)} className="btn btn-secondary">
+                  <span>LoadBench GitHub</span>
+                  <ExternalLink size={12} />
+                </button>
+                <button type="button" onClick={() => openExternal(WILDCAT_URL)} className="btn btn-secondary">
                   <span>Wildcat Studio</span>
+                  <ExternalLink size={12} />
+                </button>
+                <button type="button" onClick={() => openExternal(ARMORYVAULT_URL)} className="btn btn-secondary">
+                  <span>ArmoryVault</span>
                   <ExternalLink size={12} />
                 </button>
               </div>

@@ -27,8 +27,10 @@ interface ManualSection {
   content: React.ReactNode;
 }
 
+const SITE_URL = 'https://2a.patchcraft.dev/#loadbench';
 const REPO_URL = 'https://github.com/cook0001/loadbench-source';
-const WILDCAT_URL = 'https://github.com/cook0001/wildcat-studio';
+const WILDCAT_URL = 'https://2a.patchcraft.dev/#wildcat-studio';
+const ARMORYVAULT_URL = 'https://2a.patchcraft.dev/#armoryvault';
 
 export const UserManualModal: React.FC<UserManualModalProps> = ({
   isOpen,
@@ -193,6 +195,19 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
             <ul className="license-list">
               <li>
                 <a
+                  href={SITE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openExternal(SITE_URL);
+                  }}
+                >
+                  LoadBench Documentation &amp; Downloads (2a.patchcraft.dev)
+                </a>
+              </li>
+              <li>
+                <a
                   href={REPO_URL}
                   target="_blank"
                   rel="noreferrer"
@@ -214,7 +229,20 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
                     openExternal(WILDCAT_URL);
                   }}
                 >
-                  Wildcat Studio (GitHub)
+                  Wildcat Studio (2a.patchcraft.dev)
+                </a>
+              </li>
+              <li>
+                <a
+                  href={ARMORYVAULT_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openExternal(ARMORYVAULT_URL);
+                  }}
+                >
+                  ArmoryVault (2a.patchcraft.dev)
                 </a>
               </li>
             </ul>

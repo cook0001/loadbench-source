@@ -89,9 +89,9 @@ Open `Calculators -> Downrange Exterior Trajectory (G1 / G7)` to integrate point
 Supported formats for `File -> Open Load Recipe`, `File -> Import Data`, and window drag-and-drop (2 MB maximum):
 
 - `.loadbench` / `.ldb`: complete JSON load recipes with full cartridge, projectile, propellant, primer, and telemetry data.
-- `.wildcat` / `.wcs` / `.qdf`: cartridge geometry imported from [Wildcat Studio](https://github.com/cook0001/wildcat-studio).
+- `.wildcat` / `.wcs` / `.qdf`: cartridge geometry imported from [Wildcat Studio](https://2a.patchcraft.dev/#wildcat-studio) ([GitHub](https://github.com/cook0001/wildcat-studio)).
 - `.vol`, `.pro`, `.bul`: quote-aware CSV imports for cartridges, propellants, and projectiles.
 
 Open `Help & Settings -> Settings & Preferences` to configure unit systems (Imperial/Metric), pressure units (`psi`, `bar`, `MPa`), temperature scale (`°F`, `°C`), RK4 time step, Lagrange factor, barrel heat loss, MAP caution threshold, monolithic `P0`, ambient weather defaults, overpressure sound alert, and reloader profile metadata.
 
-Desktop updates can be checked voluntarily via `Help & Settings -> Check for Updates` against GitHub Releases at `https://github.com/cook0001/loadbench-source`. Updates are never forced.
+Documentation and signed releases are published at [2a.patchcraft.dev/#loadbench](https://2a.patchcraft.dev/#loadbench). Desktop updates can be checked voluntarily via `Help & Settings -> Check for Updates` against GitHub Releases at `https://github.com/cook0001/loadbench-source`. Updates are never forced.

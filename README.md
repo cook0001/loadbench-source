@@ -2,6 +2,8 @@
 
 LoadBench is a desktop interior ballistics simulator and reloading calculation workbench built with React, TypeScript, and Tauri v2. It models chamber gas pressure, projectile bore acceleration, burn progression, barrel transit time, recoil, gyroscopic stability, and downrange trajectories locally on your machine.
 
+Website and signed downloads: [2a.patchcraft.dev/#loadbench](https://2a.patchcraft.dev/#loadbench)
+
 ## Capabilities
 
 - 4th-order Runge-Kutta (RK4) interior ballistics solver using the Noble-Abel equation of state, Vieille combustion law with propellant grain form functions, and Lagrange gas inertia scaling.
@@ -50,8 +52,10 @@ See [SECURITY.md](SECURITY.md) for artifact verification commands.
 
 ## Related Projects
 
+- [PatchCraft 2A & Ballistics Suite](https://2a.patchcraft.dev/) — Documentation and release index for ArmoryVault, LoadBench, and Wildcat Studio.
 - [LoadBench Releases & Issue Tracker](https://github.com/cook0001/loadbench-source)
-- [Wildcat Studio](https://github.com/cook0001/wildcat-studio) — 2D cartridge geometry, reamer modeling, and case capacity calculation.
+- [Wildcat Studio](https://2a.patchcraft.dev/#wildcat-studio) ([GitHub](https://github.com/cook0001/wildcat-studio)) — 2D/3D cartridge geometry, reamer modeling, and case capacity calculation.
+- [ArmoryVault](https://2a.patchcraft.dev/#armoryvault) ([GitHub](https://github.com/cook0001/armoryvault-source)) — Local-first encrypted firearm, ammunition, and compliance vault.
 
 ## Safety Notice
 

@@ -10,10 +10,14 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
+        { "url": "https://2a.patchcraft.dev" },
+        { "url": "https://2a.patchcraft.dev/**" },
         { "url": "https://github.com/cook0001/loadbench-source" },
         { "url": "https://github.com/cook0001/loadbench-source/**" },
         { "url": "https://github.com/cook0001/wildcat-studio" },
-        { "url": "https://github.com/cook0001/wildcat-studio/**" }
+        { "url": "https://github.com/cook0001/wildcat-studio/**" },
+        { "url": "https://github.com/cook0001/armoryvault-source" },
+        { "url": "https://github.com/cook0001/armoryvault-source/**" }
       ]
     }
   ]
