@@ -30,6 +30,45 @@ jobs:
           node-version: 22
           cache: 'npm'
 
+      - name: Verify Version & Tauri Lockfile Parity
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          TAURI_VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          CARGO_VER=$(grep -E '^version\s*=' src-tauri/Cargo.toml | head -1 | tr -d ' "' | cut -d= -f2)
+          if [ "$PKG_VER" != "$TAURI_VER" ] || [ "$PKG_VER" != "$CARGO_VER" ]; then
+            echo "::error::Version mismatch: package.json=$PKG_VER tauri.conf.json=$TAURI_VER Cargo.toml=$CARGO_VER"
+            exit 1
+          fi
+
+          node -e '
+          const fs = require("fs");
+          const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const cargo = fs.readFileSync("src-tauri/Cargo.lock", "utf8");
+          const rustVers = new Map();
+          for (const m of cargo.matchAll(/name = "([^"]+)"\r?\nversion = "([^"]+)"/g)) {
+            if (m[1] === "tauri" || m[1].startsWith("tauri-plugin-")) {
+              rustVers.set(m[1], m[2]);
+            }
+          }
+          const pairs = [
+            ["@tauri-apps/api", "tauri"],
+            ["@tauri-apps/plugin-opener", "tauri-plugin-opener"],
+            ["@tauri-apps/plugin-process", "tauri-plugin-process"],
+            ["@tauri-apps/plugin-updater", "tauri-plugin-updater"],
+          ];
+          let failed = false;
+          for (const [npmPkg, crate] of pairs) {
+            const npmVer = lock.packages["node_modules/" + npmPkg]?.version;
+            const crateVer = rustVers.get(crate);
+            const mm = (v) => (v ? v.split(".").slice(0, 2).join(".") : "missing");
+            if (!npmVer || !crateVer || mm(npmVer) !== mm(crateVer)) {
+              console.error(`::error::Tauri package version mismatch: ${crate} (${crateVer || "missing"}) vs ${npmPkg} (${npmVer || "missing"})`);
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          '
+
       - name: Install dependencies
         run: npm ci
 
