@@ -61,6 +61,10 @@ See [SECURITY.md](SECURITY.md) for artifact verification commands.
 
 All pressure, velocity, and trajectory values are mathematical approximations. Always consult published reloading manuals from component manufacturers, start at least 10% below maximum charges, and read [docs/DISCLAIMER.md](docs/DISCLAIMER.md) before assembling ammunition.
 
+## Support
+
+Optional support is welcome via [GitHub Sponsors](https://github.com/sponsors/cook0001) or [Ko-fi](https://ko-fi.com/patchcraft).
+
 ## License
 
 LoadBench is open-source software licensed under the [BSD 3-Clause License](LICENSE).
