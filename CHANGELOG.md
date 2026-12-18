@@ -4,6 +4,12 @@ All notable changes to LoadBench are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-18
+
+### Changed
+- Updated frontend and Rust runtime dependencies (`react-dom` 19.3.1, `lucide-react` 1.90.0, `vite` 8.4.2, `serde_json`, `cookie`, and `url` security/yanked lockfile refreshes).
+- Added Tauri lockfile parity checks, `cargo-audit` coverage on `src-tauri/Cargo.lock`, and PatchCraft site release-sync workflows.
+
 ## [1.2.1] - 2026-11-29
 
 ### Fixed
