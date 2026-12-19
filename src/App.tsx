@@ -173,7 +173,7 @@ type ModalId =
   | 'powderMeasure'
   | 'saveProject';
 
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.2.3';
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
 function isHandgunCartridge(c: CartridgeSpec): boolean {
